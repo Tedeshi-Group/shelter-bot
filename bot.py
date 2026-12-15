@@ -55,7 +55,7 @@ async def setup_hook():
     run_migrations()
 
     # Load cogs
-    for ext in ["cogs.voice_channels", "cogs.moderation"]:
+    for ext in ["cogs.voice_channels", "cogs.moderation", "cogs.roles", "cogs.economy"]:
         try:
             await bot.load_extension(ext)
             logging.info("Loaded cog: %s", ext)
@@ -78,9 +78,11 @@ async def refresh_sessions():
                     if not member.bot:
                         still_in_voice[member.id] = voice_channel.id
 
+        closed = []
         for session in open_sessions:
             session.left_at = now
             session.duration_seconds = int((now - session.joined_at).total_seconds())
+            closed.append((session.id, session.user_discord_id, session.duration_seconds))
 
             if session.user_discord_id in still_in_voice:
                 new_session = VoiceSession(
@@ -91,6 +93,10 @@ async def refresh_sessions():
                 db.add(new_session)
 
         await db.commit()
+
+    from cogs.economy import on_voice_session_closed
+    for session_id, user_discord_id, duration_seconds in closed:
+        await on_voice_session_closed(session_id, user_discord_id, duration_seconds)
 
 
 @refresh_sessions.before_loop
