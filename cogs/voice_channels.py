@@ -6,7 +6,6 @@ import discord
 from discord.ext import commands
 from sqlalchemy import select, text
 
-from achievements import check_achievements
 from database import AsyncSessionLocal
 from models import MessageCounter, User, VoiceSession
 
@@ -203,14 +202,6 @@ class VoiceChannels(commands.Cog):
                 # Лог в архивный тред
                 await self._log_voice_event(before.channel, member, "вышел", discord.Color.red())
 
-                # Check voice achievements
-                await self._check_and_notify_achievements(member, [
-                    "voice_total",
-                    "voice_longest_session",
-                    "voice_streak",
-                    "voice_lone_wolf",
-                ])
-
             elif before.channel.id != after.channel.id:
                 # Moved between channels
                 old_sessions = (await db.execute(
@@ -229,13 +220,6 @@ class VoiceChannels(commands.Cog):
                     joined_at=now,
                 ))
                 await db.commit()
-
-                # Check voice achievements
-                await self._check_and_notify_achievements(member, [
-                    "voice_total",
-                    "voice_longest_session",
-                    "voice_lone_wolf",
-                ])
 
         # --- Deaf state management (only on channel change, not on deaf toggle) ---
         channel_changed = before.channel != after.channel
@@ -322,9 +306,6 @@ class VoiceChannels(commands.Cog):
             ))
             user.total_messages += 1
             await db.commit()
-
-        # Check message achievements
-        await self._check_and_notify_achievements(message.author, ["messages_total"])
 
     async def _archive_offvoice_message(self, message: discord.Message):
         """Сообщение в обычном текстовом канале от того, кто сейчас сидит в войсе."""
@@ -450,36 +431,6 @@ class VoiceChannels(commands.Cog):
             await thread.send(embed=embed)
         except (discord.NotFound, discord.HTTPException):
             pass
-
-    async def _check_and_notify_achievements(self, member: discord.Member, achievement_names: list[str]):
-        """Check achievements and notify user if any are unlocked."""
-        for name in achievement_names:
-            unlocked = await check_achievements(member.id, name)
-            for item in unlocked:
-                await self._notify_achievement(member, item["achievement"], item["level"])
-
-    async def _notify_achievement(self, member: discord.Member, achievement, level):
-        """Send DM notification and assign role if configured."""
-        try:
-            dm = await member.create_dm()
-            embed = discord.Embed(
-                title="🏆 Достижение получено!",
-                description=f"**{level.name}**\n{achievement.description}",
-                color=discord.Color.gold(),
-            )
-            if achievement.icon:
-                embed.set_thumbnail(url=achievement.icon)
-            await dm.send(embed=embed)
-        except (discord.HTTPException, discord.Forbidden):
-            pass
-
-        if level.role_id:
-            try:
-                role = member.guild.get_role(level.role_id)
-                if role and role not in member.roles:
-                    await member.add_roles(role, reason="Achievement unlocked")
-            except (discord.HTTPException, discord.Forbidden):
-                pass
 
     def _start_deletion_timer(self, channel: discord.VoiceChannel):
         task = asyncio.create_task(self._delete_after_timeout(channel))

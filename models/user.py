@@ -10,7 +10,6 @@ from database import Base
 
 if TYPE_CHECKING:
     from models.message_counter import MessageCounter
-    from models.user_achievement import UserAchievement
     from models.voice_session import VoiceSession
 
 
@@ -26,4 +25,3 @@ class User(Base):
 
     sessions: Mapped[list[VoiceSession]] = relationship(back_populates="user")
     messages: Mapped[list[MessageCounter]] = relationship(back_populates="user")
-    achievements: Mapped[list[UserAchievement]] = relationship(back_populates="user")
