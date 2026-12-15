@@ -29,18 +29,16 @@ notify() {
     log "discord webhook not set, skip notify"
     return 0
   fi
-  "${PYTHON_BIN}" - "$DISCORD_WEBHOOK" "$text" <<'PY' || log "warn: discord notify failed"
-import json, sys, urllib.request
-
-webhook, text = sys.argv[1], sys.argv[2]
-req = urllib.request.Request(
-    webhook,
-    data=json.dumps({"content": text}).encode("utf-8"),
-    headers={"Content-Type": "application/json"},
-    method="POST",
-)
-urllib.request.urlopen(req, timeout=15).read()
-PY
+  local payload
+  payload="$("${PYTHON_BIN}" -c 'import json,sys; print(json.dumps({"content": sys.argv[1]}))' "${text}")"
+  if ! curl -sS -X POST \
+    -H "Content-Type: application/json" \
+    -H "User-Agent: shelter-bot-backup/1.0" \
+    --data "${payload}" \
+    --max-time 15 \
+    "${DISCORD_WEBHOOK}" >/dev/null; then
+    log "warn: discord notify failed"
+  fi
 }
 
 fail() {
