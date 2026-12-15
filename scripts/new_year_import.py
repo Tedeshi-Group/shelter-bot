@@ -329,6 +329,7 @@ async def insert_custom_role(
     control_thread_id: int,
     name: str,
     color: int,
+    voice_channel_id: int | None = None,
 ) -> None:
     """Insert via models.custom_role.CustomRole (schema owned by track B)."""
     async with AsyncSessionLocal() as db:
@@ -337,6 +338,7 @@ async def insert_custom_role(
                 owner_discord_id=owner_discord_id,
                 role_id=role_id,
                 control_thread_id=control_thread_id,
+                voice_channel_id=voice_channel_id,
                 name=name,
                 color=color,
                 icon_asset=None,
@@ -435,6 +437,25 @@ async def import_roles(
             logger.error("create_thread for %r failed: %s", role_name, exc)
             continue
 
+        voice_channel = None
+        try:
+            from cogs.roles import _upsert_grant, create_role_voice_channel
+
+            voice_channel = await create_role_voice_channel(guild, role, owner)
+            await _upsert_grant(
+                role_id=role.id,
+                user_discord_id=owner.id,
+                granted_by=owner.id,
+                worn=True,
+            )
+            logger.info(
+                "role voice for %r: %s",
+                role_name,
+                voice_channel.id if voice_channel else None,
+            )
+        except Exception as exc:
+            logger.error("create_role_voice_channel failed for %r: %s", role_name, exc)
+
         embed = discord.Embed(
             title=f"Роль «{role_name}»",
             description=(
@@ -460,6 +481,7 @@ async def import_roles(
                 control_thread_id=thread_id,
                 name=role_name[:100],
                 color=color_value,
+                voice_channel_id=voice_channel.id if voice_channel else None,
             )
         except Exception as exc:
             if _custom_roles_table_missing(exc):

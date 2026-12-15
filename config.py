@@ -28,6 +28,9 @@ DAILY_EVENT_POOL = {
 DAILY_PUBLIC_START = datetime(2027, 1, 1, 0, 0, 0)  # naive UTC
 DAILY_EARLY_ROLE_ID = 1582422572757155882
 
+# Category for per-role permanent voice channels.
+ROLE_VOICE_CATEGORY_ID = 1582456223004098699
+
 # --- Seasonal currency ---
 # Balances are isolated per season; only the display name changes.
 # season_key format: "<start_year>-<season>" (winter starts in December).

@@ -19,6 +19,8 @@ class CustomRole(Base):
     owner_discord_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.discord_id"), index=True)
     role_id: Mapped[int] = mapped_column(BigInteger, unique=True)
     control_thread_id: Mapped[int] = mapped_column(BigInteger)
+    # Permanent private voice channel for this role (category from config).
+    voice_channel_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     name: Mapped[str] = mapped_column(String(100))
     color: Mapped[int] = mapped_column(Integer)
     icon_asset: Mapped[str | None] = mapped_column(String(255), nullable=True)

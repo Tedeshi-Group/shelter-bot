@@ -141,6 +141,24 @@ class Admin(commands.Cog):
             f"Роль `{role.name}` удалена (Discord + БД + тред).", ephemeral=True
         )
 
+    @role.command(name="refresh", description="Перезаписать embed управления во всех тредах ролей")
+    async def role_refresh(self, interaction: discord.Interaction):
+        if not _is_admin(interaction):
+            await interaction.response.send_message("Только для администраторов.", ephemeral=True)
+            return
+
+        roles_cog = interaction.client.get_cog("Roles")
+        if roles_cog is None:
+            await interaction.response.send_message("Ког Roles не загружен.", ephemeral=True)
+            return
+
+        await interaction.response.defer(ephemeral=True)
+        count = await roles_cog.refresh_control_embeds(force=True)
+        await interaction.followup.send(
+            f"Обновлено embed в **{count}** тредах управления ролями.",
+            ephemeral=True,
+        )
+
     @role.command(name="add", description="Записать существующую роль в систему и выдать владельцу")
     @app_commands.describe(role_id="Discord ID роли", owner_member="Владелец роли")
     async def role_add(
@@ -221,12 +239,17 @@ class Admin(commands.Cog):
         except discord.HTTPException:
             logger.warning("failed to send control embed for role %s", role.id)
 
+        from cogs.roles import create_role_voice_channel, _upsert_grant
+
+        voice_channel = await create_role_voice_channel(guild, role, owner_member)
+
         async with AsyncSessionLocal() as db:
             db.add(
                 CustomRole(
                     owner_discord_id=owner_member.id,
                     role_id=role.id,
                     control_thread_id=thread.id,
+                    voice_channel_id=voice_channel.id if voice_channel else None,
                     name=role.name[:100],
                     color=role.color.value,
                     icon_asset=None,
@@ -234,8 +257,17 @@ class Admin(commands.Cog):
             )
             await db.commit()
 
+        await _upsert_grant(
+            role_id=role.id,
+            user_discord_id=owner_member.id,
+            granted_by=interaction.user.id,
+            worn=True,
+        )
+
+        voice_info = voice_channel.mention if voice_channel else "войс не создан"
         await interaction.response.send_message(
-            f"Роль `{role.name}` записана, владелец {owner_member.mention}, тред: {thread.mention}",
+            f"Роль `{role.name}` записана, владелец {owner_member.mention}, "
+            f"тред: {thread.mention}, войс: {voice_info}",
             ephemeral=True,
         )
 
