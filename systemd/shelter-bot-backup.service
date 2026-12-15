@@ -1,0 +1,13 @@
+[Unit]
+Description=Shelter Bot DB backup to S3
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=bot
+WorkingDirectory=/opt/shelter-bot
+# DISCORD_BACKUP_WEBHOOK, DB_PATH, S3_PATH, RETENTION_DAYS live here
+EnvironmentFile=/opt/shelter-bot/.env
+ExecStart=/opt/shelter-bot/scripts/backup-db.sh
+Nice=10
