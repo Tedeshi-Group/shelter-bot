@@ -1,4 +1,6 @@
 import os
+from datetime import datetime
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -20,6 +22,11 @@ DAILY_EVENT_POOL = {
     "voice_30m": "Болтал в войсе 30 минут",
     "voice_60m": "Провёл час в войсе",
 }
+
+# Daily challenges: public notifications/rewards only after New Year.
+# Before that, progress/claims are limited to admins + holders of this role.
+DAILY_PUBLIC_START = datetime(2027, 1, 1, 0, 0, 0)  # naive UTC
+DAILY_EARLY_ROLE_ID = 1582422572757155882
 
 # --- Seasonal currency ---
 # Balances are isolated per season; only the display name changes.

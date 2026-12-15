@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import random
 from datetime import datetime, timezone
 
@@ -11,7 +12,9 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from config import (
+    DAILY_EARLY_ROLE_ID,
     DAILY_EVENT_POOL,
+    DAILY_PUBLIC_START,
     DAILY_REWARD,
     POINTS_PER_MESSAGE,
     POINTS_PER_VOICE_MINUTE,
@@ -24,6 +27,9 @@ from models import DailyChallenge, PointTransaction, Setting, User, VoiceSession
 logger = logging.getLogger(__name__)
 
 CURRENCY_EMOJI_KEY = "currency_emoji"
+
+# Bot reference for early-access daily checks (admin / special role).
+_bot: commands.Bot | None = None
 
 
 class InsufficientPoints(Exception):
@@ -92,6 +98,39 @@ async def currency_display(currency_name: str | None = None) -> str:
     if emoji:
         return emoji
     return currency_name or current_season()[1]
+
+
+def fmt_amount(amount: int, display: str) -> str:
+    """Format a number with the currency unit/emoji next to it: 1200 ❄."""
+    return f"{amount} {display}"
+
+
+def daily_notifications_open(now: datetime | None = None) -> bool:
+    """Public daily UI / notifications start after New Year."""
+    return (now or _utc_now()) >= DAILY_PUBLIC_START
+
+
+async def daily_allowed(user_discord_id: int) -> bool:
+    """Who may progress/claim dailies.
+
+    After New Year — everyone. Before — only admins and DAILY_EARLY_ROLE_ID.
+    """
+    if daily_notifications_open():
+        return True
+    if _bot is None:
+        return False
+    guild = _bot.get_guild(int(os.getenv("GUILD_ID", "1307622842048839731")))
+    if guild is None:
+        return False
+    member = guild.get_member(user_discord_id)
+    if member is None:
+        try:
+            member = await guild.fetch_member(user_discord_id)
+        except Exception:
+            return False
+    if member.guild_permissions.administrator:
+        return True
+    return any(role.id == DAILY_EARLY_ROLE_ID for role in member.roles)
 
 
 async def _get_or_create_user(db, user_discord_id: int) -> User:
@@ -207,7 +246,11 @@ async def _progress_daily(db, user_discord_id: int, event_type: str) -> bool:
     """Mark a daily-challenge event done; claim DAILY_REWARD when both are done.
 
     Returns True if the reward was claimed by this call.
+    Silently no-ops when the user is not in the daily allow-list yet.
     """
+    if not await daily_allowed(user_discord_id):
+        return False
+
     ch = await _get_or_create_challenge(db, user_discord_id)
     changed = False
     if ch.event_type_1 == event_type and not ch.done_1:
@@ -422,10 +465,20 @@ class Economy(commands.Cog):
 
     @app_commands.command(name="balance", description="Показать баланс за сезон и статус дейлика")
     async def balance(self, interaction: discord.Interaction):
+        from cogs.unfreeze import ny_command_gate
+
+        gate = await ny_command_gate(interaction.user.id)
+        if gate is not None:
+            embed = discord.Embed(
+                description=gate,
+                color=discord.Color.blue(),
+            )
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            return
+
         season, currency = current_season()
         async with AsyncSessionLocal() as db:
             points = await _season_balance(db, interaction.user.id, season)
-            daily = await _daily_status_text(db, interaction.user.id)
         display = await currency_display(currency)
 
         embed = discord.Embed(
@@ -433,14 +486,29 @@ class Economy(commands.Cog):
             color=discord.Color.gold(),
             timestamp=_utc_now().replace(tzinfo=timezone.utc),
         )
-        embed.add_field(name=season_label(season), value=f"**{points}** {display}", inline=True)
-        embed.add_field(name="Дейлик", value=daily, inline=False)
-        embed.set_footer(text=f"Валюта сезона: {display}. Балансы не переносятся между сезонами.")
+        embed.add_field(name=season_label(season), value=fmt_amount(points, display), inline=True)
+        # Daily notifications are hidden until New Year (soft-launch gate).
+        if daily_notifications_open():
+            async with AsyncSessionLocal() as db:
+                daily = await _daily_status_text(db, interaction.user.id)
+            embed.add_field(name="Дейлик", value=daily, inline=False)
+        embed.set_footer(text="Балансы не переносятся между сезонами.")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @app_commands.command(name="top", description="Лидерборд по валюте текущего сезона")
     @app_commands.describe(limit="Сколько мест показать (по умолчанию 10)")
     async def top(self, interaction: discord.Interaction, limit: app_commands.Range[int, 1, 25] = 10):
+        from cogs.unfreeze import ny_command_gate
+
+        gate = await ny_command_gate(interaction.user.id)
+        if gate is not None:
+            embed = discord.Embed(
+                description=gate,
+                color=discord.Color.blue(),
+            )
+            await interaction.response.send_message(embed=embed, ephemeral=True)
+            return
+
         season, currency = current_season()
         display = await currency_display(currency)
         async with AsyncSessionLocal() as db:
@@ -470,7 +538,7 @@ class Economy(commands.Cog):
             prefix = medals.get(i, f"{i}.")
             member = interaction.guild.get_member(discord_id) if interaction.guild else None
             name = member.display_name if member else (username or str(discord_id))
-            lines.append(f"{prefix} **{name}** — {total} {display}")
+            lines.append(f"{prefix} **{name}** — {fmt_amount(total, display)}")
 
         embed = discord.Embed(
             title=f"🏆 {season_label(season)}",
@@ -482,4 +550,6 @@ class Economy(commands.Cog):
 
 
 async def setup(bot: commands.Bot):
+    global _bot
+    _bot = bot
     await bot.add_cog(Economy(bot))

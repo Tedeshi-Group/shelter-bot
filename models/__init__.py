@@ -3,6 +3,7 @@ from models.daily_challenge import DailyChallenge
 from models.message_counter import MessageCounter
 from models.point_transaction import PointTransaction
 from models.setting import Setting
+from models.unfreeze import UnfreezeProgress
 from models.user import User
 from models.voice_session import VoiceSession
 
@@ -12,6 +13,7 @@ __all__ = [
     "MessageCounter",
     "PointTransaction",
     "Setting",
+    "UnfreezeProgress",
     "User",
     "VoiceSession",
 ]

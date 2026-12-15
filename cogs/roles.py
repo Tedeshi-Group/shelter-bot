@@ -156,9 +156,11 @@ async def _charge_role_create(user_discord_id: int) -> None:
             source_id=None,
         )
     except InsufficientPoints as exc:
+        from cogs.economy import currency_display, fmt_amount
+
         display = await currency_display()
         raise ValueError(
-            f"Недостаточно {display}: нужно {ROLE_CREATE_COST}."
+            f"Недостаточно: нужно {fmt_amount(ROLE_CREATE_COST, display)}."
         ) from exc
 
 
@@ -473,14 +475,22 @@ class RolePanelCreateButton(discord.ui.Button):
         self.cog = cog
 
     async def callback(self, interaction: discord.Interaction):
-        from cogs.economy import currency_display, get_balance
+        from cogs.unfreeze import ny_command_gate
+
+        gate = await ny_command_gate(interaction.user.id)
+        if gate is not None:
+            await interaction.response.send_message(gate, ephemeral=True)
+            return
+
+        from cogs.economy import currency_display, fmt_amount, get_balance
 
         member = interaction.user
         balance = await get_balance(member.id)
         if balance < ROLE_CREATE_COST:
             display = await currency_display()
             await interaction.response.send_message(
-                f"Недостаточно {display}: нужно {ROLE_CREATE_COST}, у тебя {balance}.",
+                f"Недостаточно: нужно {fmt_amount(ROLE_CREATE_COST, display)}, "
+                f"у тебя {fmt_amount(balance, display)}.",
                 ephemeral=True,
             )
             return

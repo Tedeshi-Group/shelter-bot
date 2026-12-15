@@ -13,6 +13,7 @@ from cogs.economy import (
     CURRENCY_EMOJI_KEY,
     add_points,
     currency_display,
+    fmt_amount,
     get_setting,
     season_label,
     set_points,
@@ -30,6 +31,36 @@ def _is_admin(interaction: discord.Interaction) -> bool:
     if interaction.guild is None:
         return False
     return bool(interaction.user.guild_permissions.administrator)
+
+
+def _normalize_currency_emoji(raw: str, guild: discord.Guild | None) -> str | None:
+    """Parse emoji input into a renderable form (custom mention or unicode)."""
+    raw = raw.strip()
+    if not raw:
+        return None
+
+    # <:name:id> or <a:name:id>
+    if raw.startswith("<") and raw.endswith(">"):
+        return raw
+
+    # name:id
+    if ":" in raw and raw.split(":")[-1].isdigit():
+        name, _, eid = raw.rpartition(":")
+        name = name.lstrip("a").strip(":")
+        if name:
+            return f"<:{name}:{eid}>"
+
+    # :name: or bare custom name — resolve on the guild
+    name = raw.strip(":")
+    if guild is not None:
+        emoji = discord.utils.get(guild.emojis, name=name)
+        if emoji is not None:
+            return f"<:{emoji.name}:{emoji.id}>"
+
+    # unicode / fallback: keep as typed if it looks like an emoji (non-ascii)
+    if any(ord(ch) > 127 for ch in raw):
+        return raw
+    return None
 
 
 async def _ensure_user(discord_id: int, username: str) -> None:
@@ -229,7 +260,7 @@ class Admin(commands.Cog):
         display = await currency_display()
         await interaction.response.send_message(
             f"Изменено **{count:+d}** ({season_label()}) для {komu_member.mention}. "
-            f"Баланс: **{new_balance}** {display}.",
+            f"Баланс: {fmt_amount(new_balance, display)}.",
             ephemeral=True,
         )
 
@@ -249,15 +280,15 @@ class Admin(commands.Cog):
         new_balance = await set_points(komu_member.id, count, reason="admin_set")
         display = await currency_display()
         await interaction.response.send_message(
-            f"Баланс {komu_member.mention} ({season_label()}) установлен: "
-            f"**{new_balance}** {display}.",
+            f"Баланс {komu_member.mention} ({season_label()}): "
+            f"{fmt_amount(new_balance, display)}.",
             ephemeral=True,
         )
 
     # --- /admin valemoji ---------------------------------------------------
 
     @valemoji.command(name="set", description="Задать эмодзи валюты")
-    @app_commands.describe(emoji="Кастомный (<:name:id>) или unicode-эмодзи")
+    @app_commands.describe(emoji="Кастомный (<:name:id>), имя с сервера или unicode-эмодзи")
     async def valemoji_set(self, interaction: discord.Interaction, emoji: str):
         if not _is_admin(interaction):
             await interaction.response.send_message("Только для администраторов.", ephemeral=True)
@@ -268,15 +299,17 @@ class Admin(commands.Cog):
             await interaction.response.send_message("Пустой эмодзи.", ephemeral=True)
             return
 
-        # Accept <:name:id> / <a:name:id> or a unicode emoji / raw snowflake name:id.
-        if not (raw.startswith("<") and raw.endswith(">")) and ":" in raw and raw.split(":")[-1].isdigit():
-            name, _, eid = raw.rpartition(":")
-            name = name.lstrip("a")
-            raw = f"<:{name}:{eid}>"
+        stored = _normalize_currency_emoji(raw, interaction.guild)
+        if stored is None:
+            await interaction.response.send_message(
+                "Не разобрал эмодзи. Нужен `<:name:id>`, имя кастомного с сервера или unicode.",
+                ephemeral=True,
+            )
+            return
 
-        await set_setting(CURRENCY_EMOJI_KEY, raw)
+        await set_setting(CURRENCY_EMOJI_KEY, stored)
         await interaction.response.send_message(
-            f"Эмодзи валюты: {raw}", ephemeral=True
+            f"Эмодзи валюты: {stored}", ephemeral=True
         )
 
     @valemoji.command(name="clear", description="Убрать эмодзи валюты (вернуть текстовый нейминг)")
