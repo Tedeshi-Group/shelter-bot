@@ -145,7 +145,7 @@ async def _get_or_create_user(db, discord_id: int, username: str) -> User:
 
 
 async def _charge_role_create(user_discord_id: int) -> None:
-    from cogs.economy import InsufficientPoints, spend_points
+    from cogs.economy import InsufficientPoints, currency_display, spend_points
 
     try:
         await spend_points(
@@ -156,8 +156,9 @@ async def _charge_role_create(user_discord_id: int) -> None:
             source_id=None,
         )
     except InsufficientPoints as exc:
+        display = await currency_display()
         raise ValueError(
-            f"Недостаточно баллов: нужно {ROLE_CREATE_COST}."
+            f"Недостаточно {display}: нужно {ROLE_CREATE_COST}."
         ) from exc
 
 
@@ -472,7 +473,31 @@ class RolePanelCreateButton(discord.ui.Button):
         self.cog = cog
 
     async def callback(self, interaction: discord.Interaction):
-        draft = self.cog.drafts.get(interaction.user.id)
+        from cogs.economy import currency_display, get_balance
+
+        member = interaction.user
+        balance = await get_balance(member.id)
+        if balance < ROLE_CREATE_COST:
+            display = await currency_display()
+            await interaction.response.send_message(
+                f"Недостаточно {display}: нужно {ROLE_CREATE_COST}, у тебя {balance}.",
+                ephemeral=True,
+            )
+            return
+
+        async with AsyncSessionLocal() as db:
+            role_count = (await db.execute(
+                select(func.count()).select_from(CustomRole).where(
+                    CustomRole.owner_discord_id == member.id
+                )
+            )).scalar_one()
+        if role_count >= MAX_ROLES_PER_USER:
+            await interaction.response.send_message(
+                f"Лимит — {MAX_ROLES_PER_USER} ролей на пользователя.", ephemeral=True
+            )
+            return
+
+        draft = self.cog.drafts.get(member.id)
         await interaction.response.send_modal(RoleCreateModal(self.cog, draft))
 
 
@@ -632,12 +657,15 @@ class Roles(commands.Cog):
             if self._message_has_panel(message):
                 return
 
+        from cogs.economy import currency_display
+
+        display = await currency_display()
         embed = discord.Embed(
             title="Своя ролька",
             description=(
                 "Нажми **«Создать роль»**, чтобы завести персональную роль: "
                 "название, цвет и иконка 256×256.\n"
-                f"Стоимость: **{ROLE_CREATE_COST}** баллов. "
+                f"Стоимость: **{ROLE_CREATE_COST}** {display}. "
                 f"Лимит: **{MAX_ROLES_PER_USER}** ролей."
             ),
             color=discord.Color.brand_red(),

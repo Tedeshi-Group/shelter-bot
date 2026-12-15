@@ -42,7 +42,7 @@ from sqlalchemy import select
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from database import AsyncSessionLocal  # noqa: E402
-from models import CustomRole, User  # noqa: E402
+from models import CustomRole, Setting, User  # noqa: E402
 
 logger = logging.getLogger("new_year_import")
 
@@ -85,6 +85,13 @@ TEST_ROLE_IMPORTS: list[tuple[int, int]] = [
     (TEST_ROLE_ID, TEST_OWNER_ID),
 ]
 TEST_ROLE_FALLBACK_NAME = "тестовая-новогодняя"
+
+# Custom currency emoji (displayed instead of seasonal text name).
+CURRENCY_EMOJI_NAME = "new_year_currency"
+CURRENCY_EMOJI_URL = (
+    "https://bf0039b77167056edad220df38564682.bckt.ru/new-year-stickers/1.png"
+)
+CURRENCY_EMOJI_KEY = "currency_emoji"
 
 # Persistent custom_id contract with cogs/roles.py (track B).
 BTN_DELETE_ID = "role_control_delete"
@@ -232,6 +239,53 @@ async def import_stickers(
         uploaded += 1
 
     return uploaded
+
+
+async def set_currency_emoji_setting(emoji_raw: str) -> None:
+    """Persist <:name:id> in app_settings.currency_emoji."""
+    async with AsyncSessionLocal() as db:
+        row = (
+            await db.execute(select(Setting).where(Setting.key == CURRENCY_EMOJI_KEY))
+        ).scalar_one_or_none()
+        if row is None:
+            db.add(Setting(key=CURRENCY_EMOJI_KEY, value=emoji_raw[:255]))
+        else:
+            row.value = emoji_raw[:255]
+        await db.commit()
+
+
+async def import_currency_emoji(guild: discord.Guild | None, dry_run: bool) -> str | None:
+    """Create the currency emoji on the guild and store its mention in DB."""
+    if guild is None:
+        logger.error("no guild, cannot create currency emoji")
+        return None
+
+    existing = discord.utils.get(guild.emojis, name=CURRENCY_EMOJI_NAME)
+    if existing is not None:
+        mention = f"<:{existing.name}:{existing.id}>"
+        logger.info("currency emoji already present %s", mention)
+        await set_currency_emoji_setting(mention)
+        return mention
+
+    data = fetch_sticker_bytes(CURRENCY_EMOJI_URL)
+    if not data:
+        logger.error("currency emoji image download failed")
+        return None
+
+    try:
+        emoji = await guild.create_custom_emoji(
+            name=CURRENCY_EMOJI_NAME,
+            image=data,
+            reason="new_year_import currency emoji",
+        )
+    except Exception as exc:
+        logger.error("create_custom_emoji failed: %s", exc)
+        return None
+
+    mention = f"<:{emoji.name}:{emoji.id}>"
+    logger.info("created currency emoji %s", mention)
+    await set_currency_emoji_setting(mention)
+    return mention
 
 
 # --- custom roles ---------------------------------------------------------
@@ -459,6 +513,8 @@ class ImportClient(discord.Client):
             if not self.skip_stickers:
                 count = await import_stickers(guild, self.sticker_sources, self.dry_run, state)
                 logger.info("stickers processed: %d", count)
+                mention = await import_currency_emoji(guild, self.dry_run)
+                logger.info("currency emoji: %s", mention)
             if not self.skip_roles:
                 count = await import_roles(guild, self.dry_run)
                 logger.info("roles imported: %d", count)

@@ -10,11 +10,20 @@ from discord.ext import commands
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from config import DAILY_EVENT_POOL, DAILY_REWARD, POINTS_PER_MESSAGE, POINTS_PER_VOICE_MINUTE
+from config import (
+    DAILY_EVENT_POOL,
+    DAILY_REWARD,
+    POINTS_PER_MESSAGE,
+    POINTS_PER_VOICE_MINUTE,
+    SEASON_CURRENCY,
+    SEASON_TITLE,
+)
 from database import AsyncSessionLocal
-from models import DailyChallenge, PointTransaction, User, VoiceSession
+from models import DailyChallenge, PointTransaction, Setting, User, VoiceSession
 
 logger = logging.getLogger(__name__)
+
+CURRENCY_EMOJI_KEY = "currency_emoji"
 
 
 class InsufficientPoints(Exception):
@@ -27,6 +36,62 @@ def _utc_now() -> datetime:
 
 def _utc_day(now: datetime | None = None) -> str:
     return (now or _utc_now()).strftime("%Y-%m-%d")
+
+
+def current_season(now: datetime | None = None) -> tuple[str, str]:
+    """Return (season_key, currency_name) for a timestamp.
+
+    season_key is "<start_year>-<season>" — winter starts in December
+    and rolls into the next year's Jan/Feb under the same key.
+    """
+    now = now or _utc_now()
+    month = now.month
+    year = now.year
+    if month == 12:
+        key = f"{year}-winter"
+    elif month in (1, 2):
+        key = f"{year - 1}-winter"
+    elif month in (3, 4, 5):
+        key = f"{year}-spring"
+    elif month in (6, 7, 8):
+        key = f"{year}-summer"
+    else:
+        key = f"{year}-autumn"
+    return key, SEASON_CURRENCY[key.split("-", 1)[1]]
+
+
+def season_label(season_key: str | None = None) -> str:
+    """Human title like «зима 2026»."""
+    key = season_key or current_season()[0]
+    year, name = key.split("-", 1)
+    return f"{SEASON_TITLE.get(name, name)} {year}"
+
+
+async def get_setting(key: str) -> str | None:
+    async with AsyncSessionLocal() as db:
+        row = (await db.execute(select(Setting).where(Setting.key == key))).scalar_one_or_none()
+        return row.value if row else None
+
+
+async def set_setting(key: str, value: str | None) -> None:
+    async with AsyncSessionLocal() as db:
+        row = (await db.execute(select(Setting).where(Setting.key == key))).scalar_one_or_none()
+        if value is None:
+            if row is not None:
+                await db.delete(row)
+        elif row is None:
+            db.add(Setting(key=key, value=value[:255]))
+        else:
+            row.value = value[:255]
+        await db.commit()
+
+
+async def currency_display(currency_name: str | None = None) -> str:
+    """Emoji if set, otherwise the seasonal currency name (снежки/…)."""
+    emoji = await get_setting(CURRENCY_EMOJI_KEY)
+    if emoji:
+        return emoji
+    return currency_name or current_season()[1]
 
 
 async def _get_or_create_user(db, user_discord_id: int) -> User:
@@ -59,6 +124,19 @@ async def _has_source(db, source_type: str | None, source_id: int | None) -> boo
     return existing is not None
 
 
+async def _season_balance(
+    db,
+    user_discord_id: int,
+    season: str | None = None,
+) -> int:
+    season = season or current_season()[0]
+    return int((await db.execute(
+        select(func.coalesce(func.sum(PointTransaction.amount), 0))
+        .where(PointTransaction.user_discord_id == user_discord_id)
+        .where(PointTransaction.season == season)
+    )).scalar_one())
+
+
 async def _add_points_in_session(
     db,
     user_discord_id: int,
@@ -68,29 +146,30 @@ async def _add_points_in_session(
     source_type: str | None = None,
     source_id: int | None = None,
 ) -> int:
-    """Insert a point transaction and update users.points. Returns new balance.
+    """Insert a season-scoped point transaction. Returns new season balance.
 
     Idempotent when (source_type, source_id) is provided: a second call is a no-op.
     Caller owns the transaction (commit/rollback).
     """
-    if amount == 0:
-        user = await _get_or_create_user(db, user_discord_id)
-        return user.points or 0
+    season, _currency = current_season()
 
-    if await _has_source(db, source_type, source_id):
-        user = await _get_or_create_user(db, user_discord_id)
-        return user.points or 0
+    if amount == 0 or await _has_source(db, source_type, source_id):
+        return await _season_balance(db, user_discord_id, season)
 
     user = await _get_or_create_user(db, user_discord_id)
-    user.points = (user.points or 0) + amount
     db.add(PointTransaction(
         user_discord_id=user_discord_id,
         amount=amount,
         reason=reason,
+        season=season,
         source_type=source_type,
         source_id=source_id,
     ))
-    return user.points
+    await db.flush()
+    balance = await _season_balance(db, user_discord_id, season)
+    # Keep users.points as a denormalized current-season cache for /top.
+    user.points = balance
+    return balance
 
 
 async def _get_or_create_challenge(db, user_discord_id: int) -> DailyChallenge:
@@ -151,11 +230,9 @@ async def _progress_daily(db, user_discord_id: int, event_type: str) -> bool:
 
 
 async def get_balance(user_discord_id: int) -> int:
+    """Current-season balance (does not carry over between seasons)."""
     async with AsyncSessionLocal() as db:
-        user = (await db.execute(
-            select(User).where(User.discord_id == user_discord_id)
-        )).scalar_one_or_none()
-        return (user.points or 0) if user else 0
+        return await _season_balance(db, user_discord_id)
 
 
 async def add_points(
@@ -166,7 +243,7 @@ async def add_points(
     source_type: str | None = None,
     source_id: int | None = None,
 ) -> int:
-    """Add points (amount may be negative). Returns the new balance.
+    """Add points to the current season (amount may be negative). Returns the new balance.
 
     Idempotent when source_type+source_id is given: repeat calls do not double-credit.
     """
@@ -191,9 +268,9 @@ async def spend_points(
     source_type: str | None = None,
     source_id: int | None = None,
 ) -> int:
-    """Spend points (amount > 0). Returns the new balance.
+    """Spend current-season points (amount > 0). Returns the new balance.
 
-    Raises InsufficientPoints when balance is too low (nothing is written).
+    Raises InsufficientPoints when season balance is too low (nothing is written).
     Idempotent when source_type+source_id is given.
     """
     if amount < 0:
@@ -202,14 +279,15 @@ async def spend_points(
         return await get_balance(user_discord_id)
 
     async with AsyncSessionLocal() as db:
-        user = await _get_or_create_user(db, user_discord_id)
+        season, currency = current_season()
         if await _has_source(db, source_type, source_id):
-            return user.points or 0
-        if (user.points or 0) < amount:
+            return await _season_balance(db, user_discord_id, season)
+        balance = await _season_balance(db, user_discord_id, season)
+        if balance < amount:
             raise InsufficientPoints(
-                f"user {user_discord_id} has {user.points or 0}, needs {amount}"
+                f"user {user_discord_id} has {balance} {currency}, needs {amount}"
             )
-        balance = await _add_points_in_session(
+        new_balance = await _add_points_in_session(
             db, user_discord_id, -amount, reason,
             source_type=source_type, source_id=source_id,
         )
@@ -218,7 +296,7 @@ async def spend_points(
         except IntegrityError:
             await db.rollback()
             return await get_balance(user_discord_id)
-        return balance
+        return new_balance
 
 
 async def set_points(
@@ -226,10 +304,11 @@ async def set_points(
     amount: int,
     reason: str = "admin_set",
 ) -> int:
-    """Set absolute balance. Records a ledger row with the delta. Returns new balance."""
+    """Set absolute current-season balance. Records a ledger row with the delta."""
     async with AsyncSessionLocal() as db:
-        user = await _get_or_create_user(db, user_discord_id)
-        delta = amount - (user.points or 0)
+        season, _currency = current_season()
+        current = await _season_balance(db, user_discord_id, season)
+        delta = amount - current
         balance = await _add_points_in_session(db, user_discord_id, delta, reason)
         try:
             await db.commit()
@@ -304,10 +383,11 @@ async def on_voice_join(user_discord_id: int) -> None:
 async def on_user_message(user_discord_id: int, message_id: int) -> None:
     """Award message points + progress the daily 'message_send' challenge."""
     async with AsyncSessionLocal() as db:
-        await _add_points_in_session(
-            db, user_discord_id, POINTS_PER_MESSAGE, "message",
-            source_type="message", source_id=message_id,
-        )
+        if POINTS_PER_MESSAGE:
+            await _add_points_in_session(
+                db, user_discord_id, POINTS_PER_MESSAGE, "message",
+                source_type="message", source_id=message_id,
+            )
         claimed = await _progress_daily(db, user_discord_id, "message_send")
         try:
             await db.commit()
@@ -327,7 +407,7 @@ async def _daily_status_text(db, user_discord_id: int) -> str:
         )
     )).scalar_one_or_none()
     if ch is None:
-        return "Дейлик на сегодня ещё не выпал (напиши сообщение или зайди в войс)."
+        return "Дейлик на сегодня ещё не выпал."
     labels = []
     for event_type, done in ((ch.event_type_1, ch.done_1), (ch.event_type_2, ch.done_2)):
         mark = "✅" if done else "⬜"
@@ -340,50 +420,60 @@ class Economy(commands.Cog):
     def __init__(self, bot: commands.Bot):
         self.bot = bot
 
-    @app_commands.command(name="balance", description="Показать баланс баллов и статус дейлика")
+    @app_commands.command(name="balance", description="Показать баланс за сезон и статус дейлика")
     async def balance(self, interaction: discord.Interaction):
+        season, currency = current_season()
         async with AsyncSessionLocal() as db:
-            user = (await db.execute(
-                select(User).where(User.discord_id == interaction.user.id)
-            )).scalar_one_or_none()
-            points = (user.points or 0) if user else 0
+            points = await _season_balance(db, interaction.user.id, season)
             daily = await _daily_status_text(db, interaction.user.id)
+        display = await currency_display(currency)
 
         embed = discord.Embed(
             title=f"Баланс — {interaction.user.display_name}",
             color=discord.Color.gold(),
             timestamp=_utc_now().replace(tzinfo=timezone.utc),
         )
-        embed.add_field(name="Баллы", value=f"**{points}**", inline=True)
+        embed.add_field(name=season_label(season), value=f"**{points}** {display}", inline=True)
         embed.add_field(name="Дейлик", value=daily, inline=False)
-        embed.set_footer(text="Баллы за войс, сообщения и дейлик-лотерею")
+        embed.set_footer(text=f"Валюта сезона: {display}. Балансы не переносятся между сезонами.")
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
-    @app_commands.command(name="top", description="Лидерборд по баллам")
+    @app_commands.command(name="top", description="Лидерборд по валюте текущего сезона")
     @app_commands.describe(limit="Сколько мест показать (по умолчанию 10)")
     async def top(self, interaction: discord.Interaction, limit: app_commands.Range[int, 1, 25] = 10):
+        season, currency = current_season()
+        display = await currency_display(currency)
         async with AsyncSessionLocal() as db:
             results = (await db.execute(
-                select(User.discord_id, User.username, User.points)
-                .where(User.points > 0)
-                .order_by(User.points.desc())
+                select(
+                    PointTransaction.user_discord_id,
+                    User.username,
+                    func.coalesce(func.sum(PointTransaction.amount), 0).label("total"),
+                )
+                .outerjoin(User, User.discord_id == PointTransaction.user_discord_id)
+                .where(PointTransaction.season == season)
+                .group_by(PointTransaction.user_discord_id, User.username)
+                .having(func.sum(PointTransaction.amount) > 0)
+                .order_by(func.sum(PointTransaction.amount).desc())
                 .limit(limit)
             )).all()
 
         if not results:
-            await interaction.response.send_message("Пока никто не заработал баллов.", ephemeral=True)
+            await interaction.response.send_message(
+                f"Пока никто не заработал {display} в этом сезоне.", ephemeral=True
+            )
             return
 
         lines = []
         medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-        for i, (discord_id, username, points) in enumerate(results, 1):
+        for i, (discord_id, username, total) in enumerate(results, 1):
             prefix = medals.get(i, f"{i}.")
             member = interaction.guild.get_member(discord_id) if interaction.guild else None
-            name = member.display_name if member else username
-            lines.append(f"{prefix} **{name}** — {points}")
+            name = member.display_name if member else (username or str(discord_id))
+            lines.append(f"{prefix} **{name}** — {total} {display}")
 
         embed = discord.Embed(
-            title="🏆 Лидерборд по баллам",
+            title=f"🏆 {season_label(season)}",
             description="\n".join(lines),
             color=discord.Color.blurple(),
             timestamp=_utc_now().replace(tzinfo=timezone.utc),

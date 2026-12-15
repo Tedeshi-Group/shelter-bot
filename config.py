@@ -20,3 +20,19 @@ DAILY_EVENT_POOL = {
     "voice_30m": "Болтал в войсе 30 минут",
     "voice_60m": "Провёл час в войсе",
 }
+
+# --- Seasonal currency ---
+# Balances are isolated per season; only the display name changes.
+# season_key format: "<start_year>-<season>" (winter starts in December).
+SEASON_CURRENCY = {
+    "winter": "снежки",
+    "spring": "цветочки",
+    "summer": "лучики",
+    "autumn": "листики",
+}
+SEASON_TITLE = {
+    "winter": "зима",
+    "spring": "весна",
+    "summer": "лето",
+    "autumn": "осень",
+}

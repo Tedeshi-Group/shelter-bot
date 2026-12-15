@@ -9,7 +9,15 @@ from discord import app_commands
 from discord.ext import commands
 from sqlalchemy import delete, select
 
-from cogs.economy import add_points, get_balance, set_points
+from cogs.economy import (
+    CURRENCY_EMOJI_KEY,
+    add_points,
+    currency_display,
+    get_setting,
+    season_label,
+    set_points,
+    set_setting,
+)
 from database import AsyncSessionLocal
 from models import CustomRole, User
 
@@ -48,6 +56,11 @@ class Admin(commands.Cog):
     balance = app_commands.Group(
         name="balance",
         description="Изменение баллов",
+        parent=admin,
+    )
+    valemoji = app_commands.Group(
+        name="valemoji",
+        description="Эмодзи валюты",
         parent=admin,
     )
 
@@ -213,8 +226,10 @@ class Admin(commands.Cog):
         new_balance = await add_points(
             komu_member.id, count, reason="admin_add", source_type="admin"
         )
+        display = await currency_display()
         await interaction.response.send_message(
-            f"Изменено **{count:+d}** для {komu_member.mention}. Баланс: **{new_balance}**.",
+            f"Изменено **{count:+d}** ({season_label()}) для {komu_member.mention}. "
+            f"Баланс: **{new_balance}** {display}.",
             ephemeral=True,
         )
 
@@ -232,8 +247,60 @@ class Admin(commands.Cog):
 
         await _ensure_user(komu_member.id, komu_member.name)
         new_balance = await set_points(komu_member.id, count, reason="admin_set")
+        display = await currency_display()
         await interaction.response.send_message(
-            f"Баланс {komu_member.mention} установлен: **{new_balance}**.",
+            f"Баланс {komu_member.mention} ({season_label()}) установлен: "
+            f"**{new_balance}** {display}.",
+            ephemeral=True,
+        )
+
+    # --- /admin valemoji ---------------------------------------------------
+
+    @valemoji.command(name="set", description="Задать эмодзи валюты")
+    @app_commands.describe(emoji="Кастомный (<:name:id>) или unicode-эмодзи")
+    async def valemoji_set(self, interaction: discord.Interaction, emoji: str):
+        if not _is_admin(interaction):
+            await interaction.response.send_message("Только для администраторов.", ephemeral=True)
+            return
+
+        raw = emoji.strip()
+        if not raw:
+            await interaction.response.send_message("Пустой эмодзи.", ephemeral=True)
+            return
+
+        # Accept <:name:id> / <a:name:id> or a unicode emoji / raw snowflake name:id.
+        if not (raw.startswith("<") and raw.endswith(">")) and ":" in raw and raw.split(":")[-1].isdigit():
+            name, _, eid = raw.rpartition(":")
+            name = name.lstrip("a")
+            raw = f"<:{name}:{eid}>"
+
+        await set_setting(CURRENCY_EMOJI_KEY, raw)
+        await interaction.response.send_message(
+            f"Эмодзи валюты: {raw}", ephemeral=True
+        )
+
+    @valemoji.command(name="clear", description="Убрать эмодзи валюты (вернуть текстовый нейминг)")
+    async def valemoji_clear(self, interaction: discord.Interaction):
+        if not _is_admin(interaction):
+            await interaction.response.send_message("Только для администраторов.", ephemeral=True)
+            return
+        await set_setting(CURRENCY_EMOJI_KEY, None)
+        display = await currency_display()
+        await interaction.response.send_message(
+            f"Эмодзи сброшен. Баланс будет показываться как «{display}».",
+            ephemeral=True,
+        )
+
+    @valemoji.command(name="show", description="Текущий эмодзи валюты")
+    async def valemoji_show(self, interaction: discord.Interaction):
+        if not _is_admin(interaction):
+            await interaction.response.send_message("Только для администраторов.", ephemeral=True)
+            return
+        current = await get_setting(CURRENCY_EMOJI_KEY)
+        display = await currency_display()
+        text = current if current else "(не задан — текстовый нейминг)"
+        await interaction.response.send_message(
+            f"Хранилище: `{text}`\nОтображение: {display}",
             ephemeral=True,
         )
 
