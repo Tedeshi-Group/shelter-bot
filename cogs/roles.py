@@ -491,8 +491,7 @@ class RoleGiveModal(discord.ui.Modal):
             embed.set_thumbnail(url=role.icon.url)
         embed.set_footer(text=f"Роль ID {role.id}")
 
-        view = discord.ui.View(timeout=None)
-        view.add_item(RoleClaimButton(role.id))
+        view = RoleClaimView(role.id)
 
         try:
             await member.send(embed=embed, view=view)
@@ -701,71 +700,94 @@ class RoleClaimButton(discord.ui.DynamicItem[discord.ui.Button], template=r"role
         return cls(int(match.group("role_id")))
 
     async def callback(self, interaction: discord.Interaction):
-        guild = interaction.client.get_guild(1307622842048839731)
-        if guild is None and interaction.client.guilds:
-            guild = interaction.client.guilds[0]
-        if guild is None:
-            await interaction.response.send_message("Сервер недоступен.", ephemeral=True)
-            return
+        await _handle_role_claim(interaction, self.role_id)
 
-        role = guild.get_role(self.role_id)
-        if role is None:
-            await interaction.response.send_message("Роль уже удалена.", ephemeral=True)
-            return
 
-        member = guild.get_member(interaction.user.id)
-        if member is None:
-            try:
-                member = await guild.fetch_member(interaction.user.id)
-            except discord.HTTPException:
-                await interaction.response.send_message("Тебя нет на сервере.", ephemeral=True)
-                return
+class RoleClaimView(discord.ui.View):
+    """Immediate DM view (plain button). After restart DynamicItem takes over."""
 
-        if role in member.roles:
-            await _upsert_grant(
-                role_id=role.id,
-                user_discord_id=member.id,
-                granted_by=member.id,
-                worn=True,
-            )
-            await interaction.response.send_message(
-                f"Роль **{role.name}** уже надета.", ephemeral=True
-            )
-            return
+    def __init__(self, role_id: int):
+        super().__init__(timeout=None)
+        self.role_id = role_id
+        button = discord.ui.Button(
+            label="Забрать роль",
+            style=discord.ButtonStyle.success,
+            emoji="✅",
+            custom_id=f"{CLAIM_ROLE_PREFIX}{role_id}",
+        )
+        button.callback = self._on_claim  # type: ignore[method-assign]
+        self.add_item(button)
 
+    async def _on_claim(self, interaction: discord.Interaction):
+        await _handle_role_claim(interaction, self.role_id)
+
+
+async def _handle_role_claim(interaction: discord.Interaction, role_id: int) -> None:
+    guild = interaction.client.get_guild(1307622842048839731)
+    if guild is None and interaction.client.guilds:
+        guild = interaction.client.guilds[0]
+    if guild is None:
+        await interaction.response.send_message("Сервер недоступен.", ephemeral=True)
+        return
+
+    role = guild.get_role(role_id)
+    if role is None:
+        await interaction.response.send_message("Роль уже удалена.", ephemeral=True)
+        return
+
+    member = guild.get_member(interaction.user.id)
+    if member is None:
         try:
-            await member.add_roles(role, reason="Role worn from DM")
+            member = await guild.fetch_member(interaction.user.id)
         except discord.HTTPException:
-            await interaction.response.send_message(
-                "Не удалось надеть роль (права бота?).", ephemeral=True
-            )
+            await interaction.response.send_message("Тебя нет на сервере.", ephemeral=True)
             return
 
+    if role in member.roles:
         await _upsert_grant(
             role_id=role.id,
             user_discord_id=member.id,
             granted_by=member.id,
             worn=True,
         )
-
-        embed = discord.Embed(
-            title="Роль надета",
-            description=(
-                f"Ты надел роль **{role.name}**. "
-                f"Привилегии роли и так были активны — теперь её видно на сервере."
-            ),
-            color=role.color or discord.Color.green(),
+        await interaction.response.send_message(
+            f"Роль **{role.name}** уже надета.", ephemeral=True
         )
-        if role.icon:
-            embed.set_thumbnail(url=role.icon.url)
+        return
 
-        if interaction.response.is_done():
-            await interaction.followup.send(embed=embed, ephemeral=True)
-        else:
-            try:
-                await interaction.response.edit_message(embed=embed, view=None)
-            except discord.HTTPException:
-                await interaction.response.send_message(embed=embed, ephemeral=True)
+    try:
+        await member.add_roles(role, reason="Role worn from DM")
+    except discord.HTTPException:
+        await interaction.response.send_message(
+            "Не удалось надеть роль (права бота?).", ephemeral=True
+        )
+        return
+
+    await _upsert_grant(
+        role_id=role.id,
+        user_discord_id=member.id,
+        granted_by=member.id,
+        worn=True,
+    )
+
+    embed = discord.Embed(
+        title="Роль надета",
+        description=(
+            f"Ты надел роль **{role.name}**. "
+            f"Привилегии роли и так были активны — теперь её видно на сервере."
+        ),
+        color=role.color or discord.Color.green(),
+    )
+    if role.icon:
+        embed.set_thumbnail(url=role.icon.url)
+
+    if interaction.response.is_done():
+        await interaction.followup.send(embed=embed, ephemeral=True)
+    else:
+        try:
+            await interaction.response.edit_message(embed=embed, view=None)
+        except discord.HTTPException:
+            await interaction.response.send_message(embed=embed, ephemeral=True)
 
 
 class RolePanelCreateButton(discord.ui.Button):
@@ -1242,24 +1264,34 @@ class Roles(commands.Cog):
                 embed.add_field(name="Войс-канал", value=voice.mention, inline=True)
 
             try:
-                if not force:
-                    last = None
-                    async for message in thread.history(limit=5):
-                        if message.author.id == self.bot.user.id:
-                            last = message
-                            break
-                    if last is not None:
-                        ids = set()
-                        for comp in last.components:
-                            for child in getattr(comp, "children", []):
-                                cid = getattr(child, "custom_id", None)
-                                if cid:
-                                    ids.add(cid)
-                        if CONTROL_DELETE_ID in ids and CONTROL_EDIT_ID in ids and CONTROL_GIVE_ID in ids:
-                            continue
+                # Remove previous control embeds so the thread stays clean.
+                deleted = 0
+                async for message in thread.history(limit=50):
+                    if message.author.id != self.bot.user.id:
+                        continue
+                    ids = set()
+                    for comp in message.components:
+                        for child in getattr(comp, "children", []):
+                            cid = getattr(child, "custom_id", None)
+                            if cid:
+                                ids.add(cid)
+                    is_control = (
+                        CONTROL_DELETE_ID in ids
+                        or CONTROL_EDIT_ID in ids
+                        or CONTROL_GIVE_ID in ids
+                        or (message.embeds and (message.embeds[0].title or "").startswith("Роль"))
+                    )
+                    if not is_control:
+                        continue
+                    try:
+                        await message.delete()
+                        deleted += 1
+                    except discord.HTTPException:
+                        pass
 
                 await thread.send(embed=embed, view=RoleControlView(self))
                 updated += 1
+                logger.debug("thread %s: deleted %s old embeds", thread.id, deleted)
             except (discord.NotFound, discord.HTTPException) as exc:
                 logger.warning("failed to refresh embed in thread %s: %s", thread.id, exc)
 
