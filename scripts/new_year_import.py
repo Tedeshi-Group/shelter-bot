@@ -79,7 +79,7 @@ ROLE_IMPORTS: list[tuple[int, int]] = [
 ]
 
 # --dry-run (test mode): only this pair is imported, with real writes.
-TEST_OWNER_ID = 1582401910273609798
+TEST_OWNER_ID = 664752111933718538
 TEST_ROLE_ID = 1582401910273609798
 TEST_ROLE_IMPORTS: list[tuple[int, int]] = [
     (TEST_ROLE_ID, TEST_OWNER_ID),
