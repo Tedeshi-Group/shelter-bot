@@ -185,7 +185,14 @@ class RoleCreateModal(discord.ui.Modal):
         )
         self.add_item(self.label_input)
         self.add_item(self.color_input)
-        self.add_item(self.icon_input)
+        # Modal top-level allows only ActionRow/TextDisplay/Label — wrap FileUpload in Label.
+        self.add_item(
+            discord.ui.Label(
+                text="Иконка роли",
+                description="PNG/JPG/WebP/GIF, 256×256, ≤256KB",
+                component=self.icon_input,
+            )
+        )
 
     async def on_submit(self, interaction: discord.Interaction):
         label = self.label_input.value.strip()
@@ -327,7 +334,13 @@ class RoleEditModal(discord.ui.Modal):
         )
         self.add_item(self.label_input)
         self.add_item(self.color_input)
-        self.add_item(self.icon_input)
+        self.add_item(
+            discord.ui.Label(
+                text="Иконка роли",
+                description="Оставь пустым, чтобы не менять",
+                component=self.icon_input,
+            )
+        )
 
     async def on_submit(self, interaction: discord.Interaction):
         label = self.label_input.value.strip()
