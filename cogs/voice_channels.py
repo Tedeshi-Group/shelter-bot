@@ -6,6 +6,7 @@ import discord
 from discord.ext import commands
 from sqlalchemy import select, text
 
+from cogs.economy import on_user_message, on_voice_join, on_voice_session_closed
 from database import AsyncSessionLocal
 from models import MessageCounter, User, VoiceSession
 
@@ -182,6 +183,7 @@ class VoiceChannels(commands.Cog):
                     joined_at=now,
                 ))
                 await db.commit()
+                await on_voice_join(member.id)
 
                 # Лог в архивный тред
                 await self._log_voice_event(after.channel, member, "зашёл", discord.Color.green())
@@ -194,10 +196,15 @@ class VoiceChannels(commands.Cog):
                     .where(VoiceSession.left_at.is_(None))
                 )).scalars().all()
 
+                closed = []
                 for session in open_sessions:
                     session.left_at = now
                     session.duration_seconds = int((now - session.joined_at).total_seconds())
+                    closed.append((session.id, session.duration_seconds))
                 await db.commit()
+
+                for session_id, duration in closed:
+                    await on_voice_session_closed(session_id, member.id, duration)
 
                 # Лог в архивный тред
                 await self._log_voice_event(before.channel, member, "вышел", discord.Color.red())
@@ -210,9 +217,11 @@ class VoiceChannels(commands.Cog):
                     .where(VoiceSession.left_at.is_(None))
                 )).scalars().all()
 
+                closed = []
                 for old_session in old_sessions:
                     old_session.left_at = now
                     old_session.duration_seconds = int((now - old_session.joined_at).total_seconds())
+                    closed.append((old_session.id, old_session.duration_seconds))
 
                 db.add(VoiceSession(
                     user_discord_id=member.id,
@@ -220,6 +229,10 @@ class VoiceChannels(commands.Cog):
                     joined_at=now,
                 ))
                 await db.commit()
+
+                for session_id, duration in closed:
+                    await on_voice_session_closed(session_id, member.id, duration)
+                await on_voice_join(member.id)
 
         # --- Deaf state management (only on channel change, not on deaf toggle) ---
         channel_changed = before.channel != after.channel
@@ -258,6 +271,8 @@ class VoiceChannels(commands.Cog):
     async def on_message(self, message: discord.Message):
         if message.author.bot or message.guild is None:
             return
+
+        await on_user_message(message.author.id, message.id)
 
         if isinstance(message.channel, discord.VoiceChannel):
             await self._archive_voice_text_message(message)
