@@ -221,6 +221,24 @@ async def spend_points(
         return balance
 
 
+async def set_points(
+    user_discord_id: int,
+    amount: int,
+    reason: str = "admin_set",
+) -> int:
+    """Set absolute balance. Records a ledger row with the delta. Returns new balance."""
+    async with AsyncSessionLocal() as db:
+        user = await _get_or_create_user(db, user_discord_id)
+        delta = amount - (user.points or 0)
+        balance = await _add_points_in_session(db, user_discord_id, delta, reason)
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            return await get_balance(user_discord_id)
+        return balance
+
+
 async def on_voice_session_closed(
     session_id: int,
     user_discord_id: int,

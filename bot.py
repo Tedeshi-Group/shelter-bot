@@ -55,7 +55,7 @@ async def setup_hook():
     run_migrations()
 
     # Load cogs
-    for ext in ["cogs.voice_channels", "cogs.moderation", "cogs.roles", "cogs.economy"]:
+    for ext in ["cogs.voice_channels", "cogs.moderation", "cogs.roles", "cogs.economy", "cogs.admin"]:
         try:
             await bot.load_extension(ext)
             logging.info("Loaded cog: %s", ext)

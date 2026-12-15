@@ -6,6 +6,11 @@ Usage:
     python scripts/new_year_import.py --stickers <url|path> [<url|path> ...]
     python scripts/new_year_import.py --skip-stickers --skip-roles
 
+--dry-run is a TEST MODE with real, limited writes:
+    * only the test sticker is uploaded;
+    * only the test role pair is imported (owner TEST_OWNER_ID).
+Full production run (no --dry-run) uses all ROLE_IMPORTS + --stickers.
+
 Reads .env (DISCORD_TOKEN, GUILD_ID). Idempotent: stickers tracked in
 scripts/new_year_import_state.json, roles skipped when role_id already
 present in custom_roles.
@@ -51,6 +56,14 @@ TEST_STICKER_URL = (
     "https://bf0039b77167056edad220df38564682.bckt.ru/shelter-pictures/test-sticker.png"
 )
 
+# Production New Year stickers (full run without --dry-run).
+NEW_YEAR_STICKERS: list[str] = [
+    "https://bf0039b77167056edad220df38564682.bckt.ru/new-year-stickers/1.png",
+    "https://bf0039b77167056edad220df38564682.bckt.ru/new-year-stickers/2.png",
+    "https://bf0039b77167056edad220df38564682.bckt.ru/new-year-stickers/3.png",
+    "https://bf0039b77167056edad220df38564682.bckt.ru/new-year-stickers/4.png",
+]
+
 STATE_PATH = Path(__file__).resolve().parent / "new_year_import_state.json"
 
 STICKER_MAX_BYTES = 512 * 1024
@@ -64,6 +77,14 @@ ROLE_IMPORTS: list[tuple[int, int]] = [
     (1542172300994936862, 513323242988109855),
     (1459622342346018936, 260767666741051392),
 ]
+
+# --dry-run (test mode): only this pair is imported, with real writes.
+TEST_OWNER_ID = 1582401910273609798
+TEST_ROLE_ID = 1582401910273609798
+TEST_ROLE_IMPORTS: list[tuple[int, int]] = [
+    (TEST_ROLE_ID, TEST_OWNER_ID),
+]
+TEST_ROLE_FALLBACK_NAME = "тестовая-новогодняя"
 
 # Persistent custom_id contract with cogs/roles.py (track B).
 BTN_DELETE_ID = "role_control_delete"
@@ -97,12 +118,9 @@ def sanitize_sticker_name(source: str, index: int) -> str:
     return name[:30]
 
 
-def fetch_sticker_bytes(source: str, dry_run: bool) -> bytes | None:
+def fetch_sticker_bytes(source: str) -> bytes | None:
     """Load sticker payload from local path or HTTP(S) URL. None on failure."""
     if source.startswith(("http://", "https://")):
-        if dry_run:
-            logger.info("[dry-run] would download %s", source)
-            return b""
         try:
             with urllib.request.urlopen(source, timeout=30) as resp:  # noqa: S310
                 data = resp.read(STICKER_MAX_BYTES + 1)
@@ -184,16 +202,8 @@ async def import_stickers(
             logger.error("sticker slots full (%d/%d), skip %s", current, limit, source)
             continue
 
-        data = fetch_sticker_bytes(source, dry_run)
+        data = fetch_sticker_bytes(source)
         if data is None:
-            continue
-
-        if dry_run:
-            logger.info("[dry-run] would upload sticker %r from %s (%d bytes)", name, source, len(data))
-            state.setdefault("stickers", []).append(
-                {"name": name, "source": source, "dry_run": True}
-            )
-            uploaded += 1
             continue
 
         if guild is None:
@@ -286,8 +296,14 @@ async def import_roles(
     dry_run: bool,
 ) -> int:
     imported = 0
+    pairs = TEST_ROLE_IMPORTS if dry_run else ROLE_IMPORTS
+    if dry_run:
+        logger.info(
+            "[dry-run] test mode: only role pair(s) %s (real writes)",
+            pairs,
+        )
 
-    for role_id, owner_id in ROLE_IMPORTS:
+    for role_id, owner_id in pairs:
         if await role_already_imported(role_id):
             logger.info("role %s already in custom_roles, skip", role_id)
             continue
@@ -295,12 +311,27 @@ async def import_roles(
         role_name = f"role-{role_id}"
         color_value = 0
         thread_id = 0
+        role = None
 
         if guild is not None:
             role = guild.get_role(role_id)
-            if role is None:
+            if role is None and dry_run:
+                role = await guild.create_role(
+                    name=TEST_ROLE_FALLBACK_NAME,
+                    colour=discord.Colour.blurple(),
+                    reason="new_year_import dry-run test",
+                )
+                logger.warning(
+                    "role %s not found, created test role %s id=%s",
+                    role_id,
+                    role.name,
+                    role.id,
+                )
+                role_id = role.id
+            elif role is None:
                 logger.warning("Discord role %s not found on guild, skip", role_id)
                 continue
+
             role_name = role.name
             color_value = role.color.value
 
@@ -311,18 +342,6 @@ async def import_roles(
                 except Exception as exc:
                     logger.warning("owner %s not found: %s", owner_id, exc)
                     continue
-
-        if dry_run:
-            logger.info(
-                "[dry-run] would create control thread %r and custom_roles row "
-                "(owner=%s role_id=%s color=#%06x)",
-                role_name,
-                owner_id,
-                role_id,
-                color_value,
-            )
-            imported += 1
-            continue
 
         if guild is None:
             logger.error("no guild, cannot import role %s", role_id)
@@ -447,22 +466,27 @@ class ImportClient(discord.Client):
             logger.exception("import failed")
             self.exit_code = 1
         finally:
-            if not self.dry_run:
-                save_state(state)
+            save_state(state)
             await self.close()
 
 
-async def run_offline(stickers: list[str], skip_stickers: bool, skip_roles: bool) -> int:
-    """Dry-run without token/network: print the planned action list."""
-    logger.info("offline dry-run (no DISCORD_TOKEN / no gateway)")
+async def run_offline(
+    stickers: list[str],
+    skip_stickers: bool,
+    skip_roles: bool,
+    dry_run: bool = False,
+) -> int:
+    """Without token/network: print the planned action list (no writes)."""
+    logger.info("offline plan (no DISCORD_TOKEN / no gateway) — no writes")
     if not skip_stickers:
         for index, source in enumerate(stickers, start=1):
             name = sanitize_sticker_name(source, index)
-            logger.info("[dry-run] sticker plan: %r from %s", name, source)
+            logger.info("[plan] sticker: %r from %s", name, source)
     if not skip_roles:
-        for role_id, owner_id in ROLE_IMPORTS:
+        pairs = TEST_ROLE_IMPORTS if dry_run else ROLE_IMPORTS
+        for role_id, owner_id in pairs:
             logger.info(
-                "[dry-run] role plan: role_id=%s owner=%s → thread in %s + custom_roles",
+                "[plan] role: role_id=%s owner=%s → thread in %s + custom_roles",
                 role_id,
                 owner_id,
                 ROLE_CHANNEL_ID,
@@ -475,13 +499,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="log planned actions; no Discord writes, no DB writes",
+        help="TEST MODE: real writes, but only test sticker + test role pair",
     )
     parser.add_argument(
         "--stickers",
         nargs="*",
-        default=[TEST_STICKER_URL],
-        help="sticker sources (URL or local path); default: test sticker URL",
+        default=None,
+        help="sticker sources (URL or local path); default: 4 New Year stickers (test sticker with --dry-run)",
     )
     parser.add_argument("--skip-stickers", action="store_true")
     parser.add_argument("--skip-roles", action="store_true")
@@ -496,9 +520,21 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parse_args(argv)
 
+    if args.stickers is None:
+        args.stickers = list(NEW_YEAR_STICKERS) if not args.dry_run else [TEST_STICKER_URL]
+
+    # --dry-run = restricted test mode: only the test sticker, real writes.
+    stickers = [TEST_STICKER_URL] if args.dry_run else args.stickers
+    if args.dry_run:
+        logger.info(
+            "[dry-run] test mode: sticker=%s, role pairs=%s (REAL writes)",
+            TEST_STICKER_URL,
+            TEST_ROLE_IMPORTS,
+        )
+
     if args.dry_run and not DISCORD_TOKEN:
         return asyncio.run(
-            run_offline(args.stickers, args.skip_stickers, args.skip_roles)
+            run_offline(stickers, args.skip_stickers, args.skip_roles, dry_run=True)
         )
 
     if not DISCORD_TOKEN:
@@ -506,7 +542,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     client = ImportClient(
-        stickers=args.stickers,
+        stickers=stickers,
         skip_stickers=args.skip_stickers,
         skip_roles=args.skip_roles,
         dry_run=args.dry_run,
