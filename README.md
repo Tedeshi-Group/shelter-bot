@@ -47,7 +47,7 @@
 | Secret | Описание |
 |--------|----------|
 | `VPS_HOST` | IP или домен VPS |
-| `VPS_USER` | Пользователь SSH (например `bot`) |
+| `VPS_USER` | Пользователь SSH (например `root`) |
 | `VPS_SSH_KEY` | Приватный SSH ключ |
 | `VPS_PATH` | Путь к проекту на VPS (например `/opt/shelter-bot`) |
 
@@ -59,7 +59,7 @@
 ### Разовая настройка на VPS
 
 1. Пакеты: `sudo apt install sqlite3` (или аналог) и [rclone](https://rclone.org/install/).
-2. Конфиг rclone (`/home/bot/.config/rclone/rclone.conf`, владелец `bot`, права `600`):
+2. Конфиг rclone (`/root/.config/rclone/rclone.conf`, права `600`):
 
    ```
    [s3backups]
@@ -74,7 +74,7 @@
    Проверка: `rclone lsd s3backups:backups` (бакет `backups`, префикс объектов `db/`).
 
 3. В `/opt/shelter-bot/.env` добавить `DISCORD_BACKUP_WEBHOOK=...` (и при необходимости `DB_PATH`, `S3_PATH`, `RETENTION_DAYS`).
-4. Права: `chmod +x /opt/shelter-bot/scripts/*.sh`, скрипты и `.env` читает пользователь `bot`.
+4. Права: `chmod +x /opt/shelter-bot/scripts/*.sh`. Всё крутится под root.
 5. systemd:
 
    ```bash
@@ -86,7 +86,7 @@
 6. Первый прогон вручную:
 
    ```bash
-   sudo -u bot -H bash -c 'set -a; source /opt/shelter-bot/.env; set +a; /opt/shelter-bot/scripts/backup-db.sh'
+   set -a; source /opt/shelter-bot/.env; set +a; /opt/shelter-bot/scripts/backup-db.sh
    ```
 
    Затем проверить объект в бакете и сообщение в Discord.
@@ -104,10 +104,10 @@
 /opt/shelter-bot/scripts/restore-db.sh
 
 # последняя копия (бот останавливается, текущий db уходит в *.before-restore-*)
-sudo -u bot -H bash -c 'set -a; source /opt/shelter-bot/.env; set +a; /opt/shelter-bot/scripts/restore-db.sh latest'
+set -a; source /opt/shelter-bot/.env; set +a; /opt/shelter-bot/scripts/restore-db.sh latest
 
 # конкретный объект
-sudo -u bot -H bash -c 'set -a; source /opt/shelter-bot/.env; set +a; /opt/shelter-bot/scripts/restore-db.sh shelter_bot-2026-02-12_041500.db.gz'
+set -a; source /opt/shelter-bot/.env; set +a; /opt/shelter-bot/scripts/restore-db.sh shelter_bot-2026-02-12_041500.db.gz
 ```
 
 Раз в месяц прогоняйте restore вручную хотя бы на список/скачивание — бекап без проверки восстановления не считается бекапом.

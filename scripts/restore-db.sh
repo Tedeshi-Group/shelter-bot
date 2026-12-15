@@ -76,9 +76,6 @@ fi
 
 log "install ${RESTORED} -> ${DB_PATH}"
 cp "${RESTORED}" "${DB_PATH}"
-if id bot >/dev/null 2>&1; then
-  chown bot:bot "${DB_PATH}" 2>/dev/null || true
-fi
 chmod 644 "${DB_PATH}" 2>/dev/null || true
 
 if [[ "${START_SERVICE}" == "1" ]] && command -v systemctl >/dev/null; then
