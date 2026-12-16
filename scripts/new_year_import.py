@@ -510,7 +510,15 @@ async def import_roles(
 # --- discord client -------------------------------------------------------
 
 class ImportClient(discord.Client):
-    def __init__(self, *, stickers: list[str], skip_stickers: bool, skip_roles: bool, dry_run: bool):
+    def __init__(
+        self,
+        *,
+        stickers: list[str],
+        skip_stickers: bool,
+        skip_roles: bool,
+        skip_emoji: bool = True,
+        dry_run: bool,
+    ):
         intents = discord.Intents.none()
         intents.guilds = True
         intents.members = True
@@ -518,6 +526,7 @@ class ImportClient(discord.Client):
         self.sticker_sources = stickers
         self.skip_stickers = skip_stickers
         self.skip_roles = skip_roles
+        self.skip_emoji = skip_emoji
         self.dry_run = dry_run
         self.exit_code = 0
 
@@ -535,8 +544,14 @@ class ImportClient(discord.Client):
             if not self.skip_stickers:
                 count = await import_stickers(guild, self.sticker_sources, self.dry_run, state)
                 logger.info("stickers processed: %d", count)
+
+            # Currency emoji is uploaded manually and already used in easter eggs.
+            if not self.skip_emoji:
                 mention = await import_currency_emoji(guild, self.dry_run)
                 logger.info("currency emoji: %s", mention)
+            else:
+                logger.info("currency emoji import skipped")
+
             if not self.skip_roles:
                 count = await import_roles(guild, self.dry_run)
                 logger.info("roles imported: %d", count)
@@ -587,7 +602,21 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--skip-stickers", action="store_true")
     parser.add_argument("--skip-roles", action="store_true")
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--skip-emoji",
+        action="store_true",
+        default=True,
+        help="skip currency emoji (already uploaded); default: on",
+    )
+    parser.add_argument(
+        "--import-emoji",
+        action="store_true",
+        help="force currency emoji creation/import",
+    )
+    args = parser.parse_args(argv)
+    if args.import_emoji:
+        args.skip_emoji = False
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -623,6 +652,7 @@ def main(argv: list[str] | None = None) -> int:
         stickers=stickers,
         skip_stickers=args.skip_stickers,
         skip_roles=args.skip_roles,
+        skip_emoji=args.skip_emoji,
         dry_run=args.dry_run,
     )
     try:

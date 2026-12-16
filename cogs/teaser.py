@@ -32,6 +32,7 @@ GENERAL_CHANNEL_ID = 1429769594037600267
 TEASER_CHANNEL_ID = 1582410522777624616
 SECRET_EMOJI_NAME = "secretnewyearupdate2027"
 FINAL_UNLOCK_KEY = "final_unlock"
+TEASER_ACTIVE_KEY = "teaser_secrets_active"
 
 # Local New Year midnight for greetings (recipient TZ).
 NEW_YEAR_LOCAL = datetime(2027, 1, 1, 0, 0, 0)
@@ -107,6 +108,14 @@ async def count_user_greetings(user_discord_id: int) -> int:
                 )
             )
         ).scalar_one()
+
+
+async def teaser_secrets_active() -> bool:
+    """Secrets stay on until new_year_release turns the Setting off."""
+    from cogs.economy import get_setting
+
+    raw = await get_setting(TEASER_ACTIVE_KEY)
+    return raw != "0"
 
 
 def parse_tz_offset_minutes(raw: str, when: datetime | None = None) -> int | None:
@@ -317,6 +326,9 @@ async def note_secret(
     bot: commands.Bot | None = None,
 ) -> bool:
     """Shared entry: record a find, unlock final stage on first secret."""
+    if not await teaser_secrets_active():
+        return False
+
     if isinstance(user, int):
         user_id = user
         resolved = None

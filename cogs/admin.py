@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import sys
+from pathlib import Path
 
 import discord
 from discord import app_commands
@@ -25,6 +28,12 @@ from models import CustomRole, User
 logger = logging.getLogger(__name__)
 
 ROLE_CHANNEL_ID = 1582353163300896860
+_ROOT = Path(__file__).resolve().parents[1]
+_RELEASE_SCRIPT = _ROOT / "scripts" / "new_year_release.py"
+# Manual launch gate for the New Year release. Not logged, not echoed back.
+_RELEASE_SECRET = "зеленский путин водка"
+_release_lock = asyncio.Lock()
+_release_running = False
 
 
 def _is_admin(interaction: discord.Interaction) -> bool:
@@ -368,6 +377,76 @@ class Admin(commands.Cog):
             f"Хранилище: `{text}`\nОтображение: {display}",
             ephemeral=True,
         )
+
+    @app_commands.command(
+        name="start",
+        description="Запуск новогоднего релиза (только с кодовым словом)",
+    )
+    @app_commands.describe(secret="Кодовое слово")
+    @app_commands.guild_only()
+    async def start_cmd(self, interaction: discord.Interaction, secret: str) -> None:
+        global _release_running
+
+        if not _is_admin(interaction):
+            await interaction.response.send_message("Только для администраторов.", ephemeral=True)
+            return
+
+        provided = " ".join((secret or "").split()).casefold()
+        expected = " ".join(_RELEASE_SECRET.split()).casefold()
+        if provided != expected:
+            logger.info("/start rejected (bad secret) by %s", interaction.user.id)
+            await interaction.response.send_message("Неверный код.", ephemeral=True)
+            return
+
+        if not _RELEASE_SCRIPT.is_file():
+            await interaction.response.send_message(
+                f"Скрипт не найден: `{_RELEASE_SCRIPT}`", ephemeral=True
+            )
+            return
+
+        async with _release_lock:
+            if _release_running:
+                await interaction.response.send_message(
+                    "Релиз уже выполняется, подожди завершения.", ephemeral=True
+                )
+                return
+            _release_running = True
+
+        await interaction.response.send_message(
+            "Принято. Запускаю новогодний релиз…", ephemeral=True
+        )
+        logger.info("/start accepted by %s — running new_year_release.py", interaction.user.id)
+
+        proc = await asyncio.create_subprocess_exec(
+            sys.executable,
+            str(_RELEASE_SCRIPT),
+            cwd=str(_ROOT),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        try:
+            stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=180)
+        except asyncio.TimeoutError:
+            proc.kill()
+            await proc.wait()
+            await interaction.followup.send("Таймаут запуска релиза (180с).", ephemeral=True)
+            return
+        finally:
+            _release_running = False
+
+        out = (stdout or b"").decode(errors="replace")[-1500:]
+        err = (stderr or b"").decode(errors="replace")[-800:]
+        code = proc.returncode
+        if code == 0:
+            await interaction.followup.send(
+                f"✅ Релиз завершён (exit 0).\n```\n{out or 'ok'}\n```",
+                ephemeral=True,
+            )
+        else:
+            await interaction.followup.send(
+                f"❌ Релиз упал, exit {code}.\n```\n{err or out}\n```",
+                ephemeral=True,
+            )
 
 
 async def setup(bot: commands.Bot):
