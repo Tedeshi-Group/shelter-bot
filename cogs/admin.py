@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 import discord
@@ -32,6 +33,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 _RELEASE_SCRIPT = _ROOT / "scripts" / "new_year_release.py"
 # Manual launch gate for the New Year release. Not logged, not echoed back.
 _RELEASE_SECRET = "зеленский путин водка"
+_RELEASE_OPENS_AT = datetime(2026, 12, 30, 0, 0, 0)  # naive UTC
 _release_lock = asyncio.Lock()
 _release_running = False
 
@@ -378,14 +380,16 @@ class Admin(commands.Cog):
             ephemeral=True,
         )
 
-    @app_commands.command(
-        name="start",
-        description="Запуск новогоднего релиза (только с кодовым словом)",
-    )
-    @app_commands.describe(secret="Кодовое слово")
+    @app_commands.command(name="start", description="​")
+    @app_commands.describe(secret="​")
     @app_commands.guild_only()
     async def start_cmd(self, interaction: discord.Interaction, secret: str) -> None:
         global _release_running
+
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        if now < _RELEASE_OPENS_AT:
+            await interaction.response.send_message("Неверный код.", ephemeral=True)
+            return
 
         provided = " ".join((secret or "").split()).casefold()
         expected = " ".join(_RELEASE_SECRET.split()).casefold()
