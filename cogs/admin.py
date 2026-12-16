@@ -387,10 +387,6 @@ class Admin(commands.Cog):
     async def start_cmd(self, interaction: discord.Interaction, secret: str) -> None:
         global _release_running
 
-        if not _is_admin(interaction):
-            await interaction.response.send_message("Только для администраторов.", ephemeral=True)
-            return
-
         provided = " ".join((secret or "").split()).casefold()
         expected = " ".join(_RELEASE_SECRET.split()).casefold()
         if provided != expected:
