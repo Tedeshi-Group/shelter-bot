@@ -100,6 +100,12 @@ async def ny_command_gate(user_discord_id: int) -> str | None:
                 user_discord_id,
                 attempts,
             )
+            try:
+                from cogs.teaser import note_secret
+
+                await note_secret(user_discord_id, "unfreeze")
+            except Exception:
+                logger.exception("failed to record teaser secret for unfreeze")
             return MSG_SUCCESS
 
         await db.commit()
