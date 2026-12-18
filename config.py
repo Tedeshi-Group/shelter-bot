@@ -9,7 +9,7 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///shelter_bot.db")
 ASYNC_DATABASE_URL = DATABASE_URL.replace("sqlite:///", "sqlite+aiosqlite:///")
 
 # --- Economy rates ---
-ROLE_CREATE_COST = 1200
+ROLE_CREATE_COST = 3000
 POINTS_PER_VOICE_MINUTE = 1
 POINTS_PER_MESSAGE = 0
 DAILY_REWARD = 10
