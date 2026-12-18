@@ -20,7 +20,7 @@ MAX_ROLES_PER_USER = 5
 ICON_MAX_BYTES = 256 * 1024
 ICON_DIMENSION = 256
 CREATE_ROLE_BANNER = (
-    "https://bf0039b77167056edad220df38564682.bckt.ru/shelter-pictures/create-role.jpg"
+    "https://bf0039b77167056edad220df38564682.bckt.ru/ready/create-your-role.png"
 )
 
 PANEL_CREATE_ID = "role_panel_create"

@@ -58,10 +58,9 @@ TEST_STICKER_URL = (
 
 # Production New Year stickers (full run without --dry-run).
 NEW_YEAR_STICKERS: list[str] = [
-    "https://bf0039b77167056edad220df38564682.bckt.ru/new-year-stickers/1.png",
-    "https://bf0039b77167056edad220df38564682.bckt.ru/new-year-stickers/2.png",
-    "https://bf0039b77167056edad220df38564682.bckt.ru/new-year-stickers/3.png",
-    "https://bf0039b77167056edad220df38564682.bckt.ru/new-year-stickers/4.png",
+    "https://bf0039b77167056edad220df38564682.bckt.ru/ready/goDOTA_nikita.png",
+    "https://bf0039b77167056edad220df38564682.bckt.ru/ready/laught_nikita.png",
+    "https://bf0039b77167056edad220df38564682.bckt.ru/ready/pressF_nikita.png",
 ]
 
 STATE_PATH = Path(__file__).resolve().parent / "new_year_import_state.json"
