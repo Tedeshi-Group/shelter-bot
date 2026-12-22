@@ -27,6 +27,7 @@ from models import DailyChallenge, PointTransaction, Setting, User, VoiceSession
 logger = logging.getLogger(__name__)
 
 CURRENCY_EMOJI_KEY = "currency_emoji"
+DAILY_PUBLIC_KEY = "daily_public_active"
 
 # Bot reference for early-access daily checks (admin / special role).
 _bot: commands.Bot | None = None
@@ -105,17 +106,19 @@ def fmt_amount(amount: int, display: str) -> str:
     return f"{amount} {display}"
 
 
-def daily_notifications_open(now: datetime | None = None) -> bool:
-    """Public daily UI / notifications start after New Year."""
-    return (now or _utc_now()) >= DAILY_PUBLIC_START
+async def daily_notifications_open(now: datetime | None = None) -> bool:
+    """Public daily UI / notifications start after New Year, or when release flips the flag."""
+    if (now or _utc_now()) >= DAILY_PUBLIC_START:
+        return True
+    return await get_setting(DAILY_PUBLIC_KEY) == "1"
 
 
 async def daily_allowed(user_discord_id: int) -> bool:
     """Who may progress/claim dailies.
 
-    After New Year — everyone. Before — only admins and DAILY_EARLY_ROLE_ID.
+    After New Year (or release flag) — everyone. Before — only admins and DAILY_EARLY_ROLE_ID.
     """
-    if daily_notifications_open():
+    if await daily_notifications_open():
         return True
     if _bot is None:
         return False
@@ -488,7 +491,7 @@ class Economy(commands.Cog):
         )
         embed.add_field(name=season_label(season), value=fmt_amount(points, display), inline=True)
         # Daily notifications are hidden until New Year (soft-launch gate).
-        if daily_notifications_open():
+        if await daily_notifications_open():
             async with AsyncSessionLocal() as db:
                 daily = await _daily_status_text(db, interaction.user.id)
             embed.add_field(name="Дейлик", value=daily, inline=False)

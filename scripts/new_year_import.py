@@ -61,6 +61,7 @@ NEW_YEAR_STICKERS: list[str] = [
     "https://bf0039b77167056edad220df38564682.bckt.ru/ready/goDOTA_nikita.png",
     "https://bf0039b77167056edad220df38564682.bckt.ru/ready/laught_nikita.png",
     "https://bf0039b77167056edad220df38564682.bckt.ru/ready/pressF_nikita.png",
+    "https://bf0039b77167056edad220df38564682.bckt.ru/ready/fuck_nikita.png",
 ]
 
 STATE_PATH = Path(__file__).resolve().parent / "new_year_import_state.json"

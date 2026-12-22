@@ -5,10 +5,10 @@
 
 What it does (production):
   1. Sets bot avatar from New Year GIF.
-  2. Opens channel 1582410522777624616 for @everyone (view + history).
-  3. Posts the update embed (features, roles, look, stickers, NY greeting,
-     winners later at a separate event).
+  2. Opens news channel, role-create channel, and role-voice category for @everyone.
+  3. Posts the Components V2 announcement with @everyone.
   4. Turns teaser secrets OFF (Setting teaser_secrets_active = 0).
+  5. Flips daily_public_active = 1 so everyone gets dailies.
 
 Dry-run: prints actions, only logs, no writes except optional avatar skip.
 """
@@ -41,14 +41,43 @@ logging.basicConfig(
 logger = logging.getLogger("new_year_release")
 
 GUILD_ID = int(os.getenv("GUILD_ID", "1307622842048839731"))
-TEASER_CHANNEL_ID = 1582410522777624616
+NEWS_CHANNEL_ID = 1582410522777624616
+ROLE_CHANNEL_ID = 1582353163300896860
+ROLE_VOICE_CATEGORY_ID = 1582456223004098699
 AVATAR_URL = (
-    "https://bf0039b77167056edad220df38564682.bckt.ru/shelter-pictures/new-year-avatar.gif"
+    "https://bf0039b77167056edad220df38564682.bckt.ru/ready/newyear-avatar.gif"
 )
 TEASER_ACTIVE_KEY = "teaser_secrets_active"
+DAILY_PUBLIC_KEY = "daily_public_active"
+ANNOUNCE_BANNER = (
+    "https://bf0039b77167056edad220df38564682.bckt.ru/ready/banner-update-newyear.jpeg"
+)
 
-# Role mentions in the announcement (customize if needed).
-ANNOUNCE_COLOR = 0x88C8FF
+OPEN_CHANNEL_IDS = (
+    NEWS_CHANNEL_ID,
+    ROLE_CHANNEL_ID,
+    ROLE_VOICE_CATEGORY_ID,
+)
+
+ANNOUNCE_TEXT = (
+    "# Новогоднее обновление сервера\n"
+    "Наконец-то я могу рассказать вам, что мы снова планируем развивать наше небольшое сообщество.\n"
+    "### Приватные комнаты и роли\n"
+    "Теперь вы можете организовать приватку, в которой рулите только ВЫ. Никаких правил там не действует, никаких ограничений и полная СВОбода действий.\n\n"
+    "Каждая роль гарантирует появление войса, в котором вы можете делать что захотите и приглашать кого-угодно.\n\n"
+    "Каждому активно-сидящему уже выдан жетон создания бесплатной роли. Осталось только придумать какую-нибудь крутую роль [В ЭТОМ КАНАЛЕ](https://ptb.discord.com/channels/1307622842048839731/1582353163300896860).\n"
+    "### Баланс и очки и СИСТЕМА ВАЙПОВ\n"
+    "Каждому сидящему на нашей зоне мы начисляем очки пропорционально просиженному. Да мы вернули механику, поэтому посмотреть свой баланс можно уже командой /balance\n\n"
+    "За эти очки, пока-что, можно будет купить роли. В зимнем сезоне 26-27 мы насчитываем снежинки <:secretnewyearupdate2027:1582421636693500035>. Затем идёт весна 2027 года, которая закроет подсчёт снежинок и произойдёт сброс.\n\n"
+    "Не пугайтесь, потому что конец сезона сопровождается подсчётом заработанного, сделанного и потраченного. Из этого составляется уровень который не сбрасывается никогда.\n"
+    "### Стикеры и внешнее преображение\n"
+    "На нашем сервере появился первый маскот, НИКИТА. Рады его присутствию и всегда надеемся на его заботу, ведь теперь именно он <@1393319998751117412> будет создавать голосовые каналы и следить за тем, чтобы всё работало.\n"
+    "### Розыгрыш на три места по 500 рублей\n"
+    "Для участия в розыгрыше вам необходимо отправить <:secretnewyearupdate2027:1582421636693500035> в https://ptb.discord.com/channels/1307622842048839731/1429769594037600267, а дальше всё подскажет <@1393319998751117412>"
+)
+
+# IS_COMPONENTS_V2 = 1 << 15
+COMPONENTS_V2_FLAG = 32768
 
 
 async def fetch_bytes(url: str, limit: int = 8 * 1024 * 1024) -> bytes | None:
@@ -75,113 +104,98 @@ async def set_teaser_secrets_active(active: bool) -> None:
     logger.info("teaser_secrets_active = %s", active)
 
 
-async def open_channel_for_everyone(guild: discord.Guild, dry_run: bool) -> None:
-    channel = guild.get_channel(TEASER_CHANNEL_ID)
+async def set_daily_public_active(active: bool) -> None:
+    from cogs.economy import set_setting
+
+    await set_setting(DAILY_PUBLIC_KEY, "1" if active else "0")
+    logger.info("daily_public_active = %s", active)
+
+
+async def open_for_everyone(guild: discord.Guild, channel_id: int, dry_run: bool) -> None:
+    channel = guild.get_channel(channel_id)
     if channel is None:
         try:
-            channel = await guild.fetch_channel(TEASER_CHANNEL_ID)
+            channel = await guild.fetch_channel(channel_id)
         except discord.HTTPException as exc:
-            logger.error("cannot fetch teaser channel: %s", exc)
+            logger.error("cannot fetch channel %s: %s", channel_id, exc)
             return
-    if not isinstance(channel, discord.TextChannel):
-        logger.error("channel %s is not a text channel", TEASER_CHANNEL_ID)
-        return
 
     if dry_run:
-        logger.info("[dry-run] would open %s (#%s) for @everyone", channel.id, channel.name)
+        logger.info(
+            "[dry-run] would open %s (#%s, %s) for @everyone",
+            channel.id,
+            channel.name,
+            type(channel).__name__,
+        )
         return
 
     overwrites = channel.overwrites_for(guild.default_role)
     overwrites.view_channel = True
-    overwrites.read_message_history = True
+    if isinstance(channel, (discord.TextChannel, discord.VoiceChannel, discord.ForumChannel)):
+        overwrites.read_message_history = True
     await channel.set_permissions(
         guild.default_role,
         overwrite=overwrites,
-        reason="new_year_release: open teaser channel for everyone",
+        reason="new_year_release: open channel for everyone",
     )
     logger.info("opened #%s for @everyone", channel.name)
 
 
-def build_announce_embed() -> discord.Embed:
-    embed = discord.Embed(
-        title="🎄 Новогоднее обновление",
-        description=(
-            "Сервер **разморожен**. Спасибо всем, кто искал подсказки, "
-            "писал поздравления и не боялся нажать «ещё раз».\n\n"
-            "**С Новым годом!** Пусть в этом сезоне будет больше тепла, "
-            "войсов и своих ролей. 🎁"
-        ),
-        color=ANNOUNCE_COLOR,
-    )
-
-    embed.add_field(
-        name="🎭 Свои роли",
-        value=(
-            "• Создай роль с названием, цветом и иконкой\n"
-            "• Персональный тред управления: удалить / изменить / выдать\n"
-            "• Выданная роль даёт права **даже без надевания**\n"
-            "• `/myroles` — каталог и надеть/снять"
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name="🎙 Приватки",
-        value=(
-            "• У каждой роли — **свой голосовой канал**\n"
-            "• Владелец роли управляет доступом в войс\n"
-            "• Удаление роли — канал уезжает вместе с ней"
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name="✨ Сезонная экономика",
-        value=(
-            "• Баллы за войс и активность\n"
-            "• `/balance`, `/top`\n"
-            "• Дейлик-лотерея: два события в день → награда\n"
-            "• Зимняя валюта — уже в ходу"
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name="🖼 Внешний вид",
-        value=(
-            "• Новый аватар бота\n"
-            "• Обновлённые стикеры сервера\n"
-            "• Свежая атмосфера к празднику"
-        ),
-        inline=False,
-    )
-    embed.add_field(
-        name="🏆 Разморозка",
-        value=(
-            "Конкретные победители тизер-конкурса будут оглашены "
-            "**на отдельном событии после праздников**. "
-            "Следите за анонсами."
-        ),
-        inline=False,
-    )
-    embed.set_footer(text="Удачного года. Мы только разогреваемся.")
-    return embed
+def build_announce_payload() -> dict:
+    return {
+        "flags": COMPONENTS_V2_FLAG,
+        "allowed_mentions": {"parse": ["everyone"]},
+        "components": [
+            {
+                "type": 12,
+                "items": [
+                    {
+                        "media": {"url": ANNOUNCE_BANNER},
+                        "description": "Новогоднее обновление",
+                        "spoiler": False,
+                    }
+                ],
+            },
+            {
+                "type": 10,
+                "content": f"@everyone\n\n{ANNOUNCE_TEXT}",
+            },
+        ],
+    }
 
 
-async def post_announce(guild: discord.Guild, dry_run: bool) -> None:
-    channel = guild.get_channel(TEASER_CHANNEL_ID)
+async def post_announce(guild: discord.Guild, token: str, dry_run: bool) -> None:
+    channel = guild.get_channel(NEWS_CHANNEL_ID)
     if channel is None:
         try:
-            channel = await guild.fetch_channel(TEASER_CHANNEL_ID)
+            channel = await guild.fetch_channel(NEWS_CHANNEL_ID)
         except discord.HTTPException as exc:
             logger.error("cannot fetch channel for announce: %s", exc)
             return
-    embed = build_announce_embed()
+
     if dry_run:
-        logger.info("[dry-run] would post announce embed to #%s", getattr(channel, "name", "?"))
-        logger.info("[dry-run] embed title=%r fields=%s", embed.title, len(embed.fields))
+        logger.info(
+            "[dry-run] would post Components V2 announce to #%s (%s bytes payload)",
+            getattr(channel, "name", "?"),
+            len(str(build_announce_payload())),
+        )
         return
+
+    payload = build_announce_payload()
+    url = f"https://discord.com/api/v10/channels/{NEWS_CHANNEL_ID}/messages"
+    headers = {
+        "Authorization": f"Bot {token}",
+        "Content-Type": "application/json",
+    }
     try:
-        await channel.send(embed=embed)
-        logger.info("announce posted to #%s", getattr(channel, "name", TEASER_CHANNEL_ID))
-    except discord.HTTPException as exc:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(url, json=payload, headers=headers) as resp:
+                if resp.status >= 400:
+                    body = await resp.text()
+                    logger.error("announce send failed: HTTP %s %s", resp.status, body[:500])
+                    return
+        logger.info("announce posted to #%s", getattr(channel, "name", NEWS_CHANNEL_ID))
+    except Exception as exc:
         logger.error("announce send failed: %s", exc)
 
 
@@ -201,11 +215,12 @@ async def set_bot_avatar(bot: discord.Client, dry_run: bool) -> None:
 
 
 class ReleaseClient(discord.Client):
-    def __init__(self, dry_run: bool):
+    def __init__(self, dry_run: bool, token: str):
         intents = discord.Intents.default()
         intents.guilds = True
         super().__init__(intents=intents)
         self.dry_run = dry_run
+        self.token = token
 
     async def on_ready(self) -> None:
         logger.info("logged in as %s", self.user)
@@ -216,13 +231,16 @@ class ReleaseClient(discord.Client):
             return
 
         await set_bot_avatar(self, self.dry_run)
-        await open_channel_for_everyone(guild, self.dry_run)
-        await post_announce(guild, self.dry_run)
+        for channel_id in OPEN_CHANNEL_IDS:
+            await open_for_everyone(guild, channel_id, self.dry_run)
+        await post_announce(guild, self.token, self.dry_run)
 
         if self.dry_run:
             logger.info("[dry-run] teaser secrets would be turned OFF")
+            logger.info("[dry-run] daily_public_active would be set to 1")
         else:
             await set_teaser_secrets_active(False)
+            await set_daily_public_active(True)
 
         logger.info("release sequence finished")
         await self.close()
@@ -234,7 +252,7 @@ async def main(dry_run: bool) -> int:
         logger.error("DISCORD_TOKEN not set")
         return 1
 
-    client = ReleaseClient(dry_run=dry_run)
+    client = ReleaseClient(dry_run=dry_run, token=token)
     async with client:
         await client.start(token)
     return 0
