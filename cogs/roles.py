@@ -112,15 +112,30 @@ def _icon_kind(data: bytes) -> str | None:
     return None
 
 
-def _validate_icon(data: bytes, content_type: str | None = None) -> str | None:
-    """Return error message or None if icon is valid."""
+def _normalize_icon(data: bytes) -> bytes:
+    """Resize any square image to ICON_DIMENSION; pass 256×256 through unchanged."""
+    if _image_size(data) == (ICON_DIMENSION, ICON_DIMENSION):
+        return data
+
+    from io import BytesIO
+
+    from PIL import Image
+
+    with Image.open(BytesIO(data)) as img:
+        img = img.convert("RGBA")
+        img = img.resize((ICON_DIMENSION, ICON_DIMENSION), Image.Resampling.LANCZOS)
+        out = BytesIO()
+        img.save(out, format="PNG", optimize=True)
+        return out.getvalue()
+
+
+def _validate_icon(data: bytes, content_type: str | None = None) -> tuple[bytes | None, str | None]:
+    """Return (normalized_bytes, error). Square images are resized to 256×256."""
     if not data:
-        return "Пустой файл иконки."
-    if len(data) > ICON_MAX_BYTES:
-        return f"Иконка больше {ICON_MAX_BYTES // 1024}KB."
+        return None, "Пустой файл иконки."
     kind = _icon_kind(data)
     if kind is None:
-        return "Нужен PNG, JPG, WebP или GIF."
+        return None, "Нужен PNG, JPG, WebP или GIF."
     if content_type and content_type.split(";")[0].strip().lower() not in (
         "image/png",
         "image/jpeg",
@@ -128,13 +143,19 @@ def _validate_icon(data: bytes, content_type: str | None = None) -> str | None:
         "image/webp",
         "image/gif",
     ):
-        return "Нужен PNG, JPG, WebP или GIF."
+        return None, "Нужен PNG, JPG, WebP или GIF."
     size = _image_size(data)
     if size is None:
-        return "Не удалось прочитать размеры изображения."
-    if size != (ICON_DIMENSION, ICON_DIMENSION):
-        return f"Иконка должна быть {ICON_DIMENSION}×{ICON_DIMENSION}, сейчас {size[0]}×{size[1]}."
-    return None
+        return None, "Не удалось прочитать размеры изображения."
+    if size[0] != size[1]:
+        return None, f"Иконка должна быть квадратной, сейчас {size[0]}×{size[1]}."
+    try:
+        data = _normalize_icon(data)
+    except Exception:
+        return None, "Не удалось обработать иконку."
+    if len(data) > ICON_MAX_BYTES:
+        return None, f"Иконка больше {ICON_MAX_BYTES // 1024}KB."
+    return data, None
 
 
 async def _get_or_create_user(db, discord_id: int, username: str) -> User:
@@ -196,7 +217,7 @@ class RoleCreateModal(discord.ui.Modal):
         self.add_item(
             discord.ui.Label(
                 text="Иконка роли",
-                description="PNG/JPG/WebP/GIF, 256×256, ≤256KB",
+                description="Квадрат, PNG/JPG/WebP/GIF, ≤256KB. Ужмём до 256×256.",
                 component=self.icon_input,
             )
         )
@@ -224,7 +245,7 @@ class RoleCreateModal(discord.ui.Modal):
             return
 
         data = await uploads[0].read()
-        icon_error = _validate_icon(data, uploads[0].content_type)
+        data, icon_error = _validate_icon(data, uploads[0].content_type)
         if icon_error:
             self.cog.drafts[user_id] = {"label": label, "color": f"#{color:06X}"}
             await interaction.response.send_message(icon_error, ephemeral=True)
@@ -380,7 +401,7 @@ class RoleEditModal(discord.ui.Modal):
         icon_bytes = None
         if uploads:
             icon_bytes = await uploads[0].read()
-            icon_error = _validate_icon(icon_bytes, uploads[0].content_type)
+            icon_bytes, icon_error = _validate_icon(icon_bytes, uploads[0].content_type)
             if icon_error:
                 self.cog.drafts[user_id] = {"label": label, "color": f"#{color:06X}"}
                 await interaction.response.send_message(icon_error, ephemeral=True)
