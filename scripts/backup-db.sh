@@ -6,7 +6,7 @@ set -euo pipefail
 
 DB_PATH="${DB_PATH:-/opt/shelter-bot/shelter_bot.db}"
 WORK_DIR="${BACKUP_WORK_DIR:-/var/tmp/shelter-bot-backup}"
-S3_PATH="${S3_PATH:-s3backups:backups/db}"
+S3_PATH="${S3_PATH:-s3backups:backups/shelter-bot}"
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
 DISCORD_WEBHOOK="${DISCORD_BACKUP_WEBHOOK:-}"
 SQLITE_BIN="${SQLITE_BIN:-sqlite3}"

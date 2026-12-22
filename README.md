@@ -28,7 +28,7 @@
    DISCORD_BACKUP_WEBHOOK=https://discord.com/api/webhooks/...
    # опционально (дефолты в scripts/backup-db.sh):
    # DB_PATH=/opt/shelter-bot/shelter_bot.db
-   # S3_PATH=s3backups:backups/db
+   # S3_PATH=s3backups:backups/shelter-bot
    # RETENTION_DAYS=30
    ```
 
@@ -71,7 +71,7 @@
    region = ru-1
    ```
 
-   Проверка: `rclone lsd s3backups:backups` (бакет `backups`, префикс объектов `db/`).
+   Проверка: `rclone lsd s3backups:backups` (бакет `backups`, префикс объектов `shelter-bot/`).
 
 3. В `/opt/shelter-bot/.env` добавить `DISCORD_BACKUP_WEBHOOK=...` (и при необходимости `DB_PATH`, `S3_PATH`, `RETENTION_DAYS`).
 4. Права: `chmod +x /opt/shelter-bot/scripts/*.sh`. Всё крутится под root.

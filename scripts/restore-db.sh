@@ -11,7 +11,7 @@
 set -euo pipefail
 
 DB_PATH="${DB_PATH:-/opt/shelter-bot/shelter_bot.db}"
-S3_PATH="${S3_PATH:-s3backups:backups/db}"
+S3_PATH="${S3_PATH:-s3backups:backups/shelter-bot}"
 RCLONE_BIN="${RCLONE_BIN:-rclone}"
 STOP_SERVICE="${STOP_SERVICE:-1}"
 START_SERVICE="${START_SERVICE:-1}"
