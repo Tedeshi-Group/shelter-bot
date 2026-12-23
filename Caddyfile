@@ -1,0 +1,46 @@
+{
+	admin off
+	email {$ACME_EMAIL}
+}
+
+shelter.tedeshi.ru {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle /shared/* {
+		root * /srv/frontend
+		file_server
+	}
+
+	handle {
+		root * /srv/frontend/public
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+a.shelter.tedeshi.ru {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle /shared/* {
+		root * /srv/frontend
+		file_server
+	}
+
+	handle {
+		root * /srv/frontend/admin
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+discord.tedeshi.ru {
+	redir https://discord.gg/fleer permanent
+}

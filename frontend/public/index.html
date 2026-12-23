@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Убежище — личный кабинет</title>
+  <link rel="stylesheet" href="/shared/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <div id="login-view" class="card login-box">
+      <div class="brand" style="justify-content:center">
+        <div class="brand-mark">У</div>
+      </div>
+      <h1>Убежище</h1>
+      <p>Личный кабинет участника: баланс сезона, дейлик, войс и кастомные роли.</p>
+      <div class="login-actions">
+        <a class="btn btn-discord" id="login-btn" href="/api/auth/login">Войти через Discord</a>
+        <a class="btn btn-ghost" id="invite-btn" href="https://discord.gg/fleer" target="_blank" rel="noopener">Вступить на сервер</a>
+      </div>
+      <div id="login-error" class="error" hidden></div>
+    </div>
+
+    <div id="app-view" hidden>
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">У</div>
+          <div>
+            <div class="brand-title">Убежище</div>
+            <div class="brand-sub" id="season-sub">Личный кабинет</div>
+          </div>
+        </div>
+        <div class="nav">
+          <a class="active" href="/">Кабинет</a>
+          <a href="https://discord.gg/fleer" target="_blank" rel="noopener">Discord</a>
+          <a id="admin-link" href="https://a.shelter.tedeshi.ru/" hidden>Админка</a>
+          <button type="button" id="logout-btn">Выйти</button>
+        </div>
+        <div class="user-chip">
+          <img id="avatar" alt="" />
+          <div>
+            <div class="name" id="user-name"></div>
+            <div class="role" id="user-role"></div>
+          </div>
+        </div>
+      </header>
+
+      <div id="auth-banner" class="notice" hidden></div>
+
+      <section class="hero">
+        <div class="card balance-card">
+          <div class="season-pill" id="season-pill">Сезон</div>
+          <div class="muted">Баланс за сезон</div>
+          <div class="balance-value">
+            <span id="balance-value">0</span>
+            <span class="balance-unit" id="balance-unit"></span>
+          </div>
+          <div class="muted" style="margin-top:10px">Балансы не переносятся между сезонами.</div>
+        </div>
+        <div class="card">
+          <h2>Сегодня</h2>
+          <div class="grid" style="grid-template-columns:1fr 1fr; gap:12px">
+            <div class="stat">
+              <div class="label">Войс сегодня</div>
+              <div class="value" id="voice-today">—</div>
+            </div>
+            <div class="stat">
+              <div class="label">Войс за месяц</div>
+              <div class="value" id="voice-month">—</div>
+            </div>
+          </div>
+          <div class="muted" style="margin-top:12px">Всего: <span id="voice-total">—</span></div>
+        </div>
+      </section>
+
+      <section class="grid" style="margin-bottom:16px">
+        <div class="card">
+          <h2>Дейлик</h2>
+          <div id="daily-box" class="list"></div>
+        </div>
+        <div class="card">
+          <h2>Мои роли</h2>
+          <div id="roles-box" class="list"></div>
+          <div class="muted" style="margin-top:12px" id="roles-cost"></div>
+        </div>
+        <div class="card">
+          <h2>Профиль</h2>
+          <div class="list">
+            <div class="row"><span class="title">Discord ID</span><span class="mono" id="user-id"></span></div>
+            <div class="row"><span class="title">Сообщений</span><span id="user-messages"></span></div>
+            <div class="row"><span class="title">В убежище с</span><span id="user-since"></span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Последние операции</h2>
+        <div id="tx-box" class="list"></div>
+      </section>
+
+      <div class="footer-links">
+        <a href="https://discord.gg/fleer" target="_blank" rel="noopener">discord.tedeshi.ru → инвайт</a>
+        <span>shelter.tedeshi.ru</span>
+      </div>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

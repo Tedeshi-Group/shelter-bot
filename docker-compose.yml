@@ -1,0 +1,54 @@
+services:
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile.bot
+    env_file: .env
+    environment:
+      DATABASE_URL: sqlite:////data/shelter_bot.db
+      GUILD_ID: ${GUILD_ID:-1307622842048839731}
+    volumes:
+      - bot-data:/data
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    env_file: .env
+    environment:
+      DATABASE_URL: sqlite:////data/shelter_bot.db
+      GUILD_ID: ${GUILD_ID:-1307622842048839731}
+      DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI:-https://shelter.tedeshi.ru/api/auth/callback}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://shelter.tedeshi.ru}
+      ADMIN_ORIGIN: ${ADMIN_ORIGIN:-https://a.shelter.tedeshi.ru}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-.tedeshi.ru}
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
+      DISCORD_INVITE: ${DISCORD_INVITE:-https://discord.gg/fleer}
+    volumes:
+      - bot-data:/data
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.8-alpine
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:-admin@tedeshi.ru}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./frontend:/srv/frontend:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  bot-data:
+  caddy-data:
+  caddy-config:

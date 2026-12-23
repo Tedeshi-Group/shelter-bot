@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Убежище — админка</title>
+  <link rel="stylesheet" href="/shared/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <div id="login-view" class="card login-box">
+      <div class="brand" style="justify-content:center">
+        <div class="brand-mark">А</div>
+      </div>
+      <h1>Админка убежища</h1>
+      <p>Баллы, роли и настройки бота. Доступ только у администраторов сервера.</p>
+      <div class="login-actions">
+        <a class="btn btn-discord" id="login-btn" href="/api/auth/login">Войти через Discord</a>
+        <a class="btn btn-ghost" href="https://shelter.tedeshi.ru/">В личный кабинет</a>
+      </div>
+      <div id="login-error" class="error" hidden></div>
+    </div>
+
+    <div id="app-view" hidden>
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">А</div>
+          <div>
+            <div class="brand-title">Админка убежища</div>
+            <div class="brand-sub" id="season-sub">Управление ботом</div>
+          </div>
+        </div>
+        <div class="nav">
+          <a href="https://shelter.tedeshi.ru/">Кабинет</a>
+          <a class="active" href="/">Админка</a>
+          <button type="button" id="logout-btn">Выйти</button>
+        </div>
+        <div class="user-chip">
+          <img id="avatar" alt="" />
+          <div>
+            <div class="name" id="user-name"></div>
+            <div class="role">администратор</div>
+          </div>
+        </div>
+      </header>
+
+      <div id="auth-banner" class="notice" hidden></div>
+
+      <section class="grid" style="margin-bottom:16px">
+        <div class="card">
+          <div class="stat">
+            <div class="label">Участников в БД</div>
+            <div class="value" id="stat-users">—</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stat">
+            <div class="label">Кастомных ролей</div>
+            <div class="value" id="stat-roles">—</div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="stat">
+            <div class="label">Валюта в сезоне</div>
+            <div class="value" id="stat-issued">—</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="tabs" id="tabs">
+        <button class="tab active" data-tab="users" type="button">Участники</button>
+        <button class="tab" data-tab="roles" type="button">Роли</button>
+        <button class="tab" data-tab="settings" type="button">Настройки</button>
+      </div>
+
+      <section class="card" id="panel-users">
+        <h2>Участники и балансы</h2>
+        <div class="toolbar">
+          <input id="user-search" placeholder="Поиск по имени или Discord ID" style="flex:1" />
+          <button class="btn btn-primary" id="user-search-btn" type="button">Найти</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Участник</th>
+                <th>Discord ID</th>
+                <th>Баланс</th>
+                <th>Действия</th>
+              </tr>
+            </thead>
+            <tbody id="users-body"></tbody>
+          </table>
+        </div>
+        <div id="users-msg" class="muted" style="margin-top:10px"></div>
+      </section>
+
+      <section class="card" id="panel-roles" hidden>
+        <h2>Кастомные роли</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Роль</th>
+                <th>Владелец</th>
+                <th>Discord role ID</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="roles-body"></tbody>
+          </table>
+        </div>
+        <div id="roles-msg" class="muted" style="margin-top:10px"></div>
+      </section>
+
+      <section class="card" id="panel-settings" hidden>
+        <h2>Настройки бота</h2>
+        <div class="split">
+          <div>
+            <div class="list">
+              <div class="row" style="align-items:flex-start; flex-direction:column">
+                <div>
+                  <div class="title">Эмодзи валюты</div>
+                  <div class="muted">Пустое значение — сезонное название (снежки / цветочки / …)</div>
+                </div>
+                <div class="toolbar" style="width:100%; margin:8px 0 0">
+                  <input id="currency-emoji" placeholder="например ❄ или :snow:" style="flex:1" />
+                  <button class="btn btn-primary" id="save-currency" type="button">Сохранить</button>
+                  <button class="btn btn-ghost" id="clear-currency" type="button">Сбросить</button>
+                </div>
+              </div>
+              <div class="row" style="align-items:flex-start; flex-direction:column">
+                <div>
+                  <div class="title">Публичные дейлики</div>
+                  <div class="muted">Флаг раннего открытия дейликов для всех (до НГ).</div>
+                </div>
+                <div class="toolbar" style="width:100%; margin:8px 0 0">
+                  <button class="btn btn-primary" id="daily-on" type="button">Включить</button>
+                  <button class="btn btn-ghost" id="daily-off" type="button">Выключить</button>
+                </div>
+              </div>
+            </div>
+            <div id="settings-msg" class="muted" style="margin-top:12px"></div>
+          </div>
+          <div>
+            <h3>Сводка</h3>
+            <div class="list">
+              <div class="row"><span class="title">Сезон</span><span id="set-season"></span></div>
+              <div class="row"><span class="title">Отображение валюты</span><span id="set-currency"></span></div>
+              <div class="row"><span class="title">Дейлики открыты</span><span id="set-daily"></span></div>
+              <div class="row"><span class="title">Инвайт</span><span id="set-invite" class="muted"></span></div>
+              <div class="row"><span class="title">Guild ID</span><span class="mono" id="set-guild"></span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>
