@@ -16,8 +16,10 @@ if config.config_file_name is not None:
 
 from database import Base
 from models import User, VoiceSession, MessageCounter  # noqa: F401
+from config import DATABASE_URL
 
 target_metadata = Base.metadata
+config.set_main_option("sqlalchemy.url", DATABASE_URL)
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:

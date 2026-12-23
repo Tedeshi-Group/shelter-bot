@@ -223,6 +223,7 @@ __marimo__/
 # Local SQLite database (the running bot writes to it; never version it)
 shelter_bot.db
 shelter_bot.db-*
+data/
 
 # MiMo Desktop local state: plans, cron locks, scratch scripts
 .mimocode/

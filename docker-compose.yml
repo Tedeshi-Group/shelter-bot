@@ -8,7 +8,7 @@ services:
       DATABASE_URL: sqlite:////data/shelter_bot.db
       GUILD_ID: ${GUILD_ID:-1307622842048839731}
     volumes:
-      - bot-data:/data
+      - ./data:/data
     restart: unless-stopped
 
   api:
@@ -26,7 +26,7 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-1}
       DISCORD_INVITE: ${DISCORD_INVITE:-https://discord.gg/fleer}
     volumes:
-      - bot-data:/data
+      - ./data:/data
     expose:
       - "8000"
     restart: unless-stopped
@@ -49,6 +49,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  bot-data:
   caddy-data:
   caddy-config:

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import subprocess
+import sys
 from datetime import datetime, timezone
 
 import httpx
@@ -45,6 +47,17 @@ app.include_router(auth_router)
 
 @app.on_event("startup")
 async def _startup() -> None:
+    try:
+        result = subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
+            capture_output=True, text=True, timeout=60,
+        )
+        if result.returncode == 0:
+            logging.info("Alembic migrations applied on API startup")
+        else:
+            logging.error("Alembic migration failed: %s", result.stderr)
+    except Exception:
+        logging.exception("Failed to run migrations on API startup")
     try:
         with engine.begin() as conn:
             conn.exec_driver_sql("PRAGMA journal_mode=WAL")
