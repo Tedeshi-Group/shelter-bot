@@ -1,4 +1,4 @@
-{
+﻿{
 	admin off
 	email {$ACME_EMAIL}
 }
@@ -12,6 +12,7 @@ shelter.tedeshi.ru {
 
 	handle /shared/* {
 		root * /srv/frontend
+		header Cache-Control "no-store"
 		file_server
 	}
 
@@ -31,6 +32,7 @@ a.shelter.tedeshi.ru {
 
 	handle /shared/* {
 		root * /srv/frontend
+		header Cache-Control "no-store"
 		file_server
 	}
 

@@ -4,7 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Убежище — личный кабинет</title>
-  <link rel="stylesheet" href="/shared/styles.css" />
+  <!-- Правило живёт прямо в HTML: даже со старым styles.css из кеша
+       скрытые окна остаются скрытыми. -->
+  <style>
+    [hidden] { display: none !important; }
+    .modal-backdrop[hidden] { display: none !important; }
+  </style>
+  <link rel="stylesheet" href="/shared/styles.css?v=2" />
 </head>
 <body>
   <div class="shell">
@@ -46,15 +52,24 @@
       <div id="auth-banner" class="notice" hidden></div>
 
       <section class="promo" id="promo-banner" hidden>
-        <div class="promo-top">
-          <span class="promo-tag">Временная возможность</span>
-          <span class="promo-count" id="greet-count" hidden></span>
+        <div class="promo-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 11h18v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />
+            <path d="M2 7.5h20V11H2z" />
+            <path d="M12 7.5V21" />
+            <path d="M12 7.5S10.6 3 8.2 3a2.3 2.3 0 0 0 0 4.6c1.7 0 3.8-.1 3.8-.1z" />
+            <path d="M12 7.5S13.4 3 15.8 3a2.3 2.3 0 0 1 0 4.6c-1.7 0-3.8-.1-3.8-.1z" />
+          </svg>
         </div>
-        <h2>Тайное поздравление другу</h2>
-        <p>Напиши поздравление — оно придёт ровно в полночь Нового года по времени получателя. Можно остаться анонимом.</p>
-        <div class="promo-actions">
+        <div class="promo-body">
+          <span class="promo-tag"><i class="promo-dot"></i>Временная возможность</span>
+          <h2>Поздравь друга с Новым годом</h2>
+          <p>Придёт ему в личку ровно в полночь 1 января. Можно анонимно.</p>
+        </div>
+        <div class="promo-cta">
           <button class="btn btn-primary" id="greet-open-btn" type="button">Написать поздравление</button>
-          <span class="muted">Хотя бы одно поздравление — участие в розыгрыше 3 × 500 ₽.</span>
+          <span class="promo-count" id="greet-count" hidden></span>
         </div>
       </section>
 
@@ -126,6 +141,7 @@
 
   <div id="role-modal" class="modal-backdrop" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="role-modal-title">
+      <button class="modal-close" type="button" id="role-close" aria-label="Закрыть">×</button>
       <h3 id="role-modal-title">Новая роль</h3>
       <p class="modal-hint">Роль появится в Discord: своя иконка, цвет и приватный войс-канал.</p>
       <form id="role-form">
@@ -163,6 +179,7 @@
 
   <div id="greet-modal" class="modal-backdrop" hidden>
     <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="greet-modal-title">
+      <button class="modal-close" type="button" id="greet-close" aria-label="Закрыть">×</button>
       <h3 id="greet-modal-title">Тайное поздравление</h3>
       <p class="modal-hint">Доставка — 1 января 2027, полночь по времени получателя.</p>
       <form id="greet-form">

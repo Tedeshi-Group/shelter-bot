@@ -287,6 +287,7 @@ function fileToBase64(file) {
 
 $("role-create-btn").addEventListener("click", openRoleModal);
 $("role-cancel").addEventListener("click", closeRoleModal);
+$("role-close").addEventListener("click", closeRoleModal);
 $("role-modal").addEventListener("click", (event) => {
   if (event.target === $("role-modal")) closeRoleModal();
 });
@@ -459,6 +460,7 @@ async function openGreetModal() {
 
 $("greet-open-btn").addEventListener("click", openGreetModal);
 $("greet-cancel").addEventListener("click", closeGreetModal);
+$("greet-close").addEventListener("click", closeGreetModal);
 $("greet-modal").addEventListener("click", (event) => {
   if (event.target === $("greet-modal")) closeGreetModal();
 });
