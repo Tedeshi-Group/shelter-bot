@@ -45,6 +45,19 @@
 
       <div id="auth-banner" class="notice" hidden></div>
 
+      <section class="promo" id="promo-banner" hidden>
+        <div class="promo-top">
+          <span class="promo-tag">Временная возможность</span>
+          <span class="promo-count" id="greet-count" hidden></span>
+        </div>
+        <h2>Тайное поздравление другу</h2>
+        <p>Напиши поздравление — оно придёт ровно в полночь Нового года по времени получателя. Можно остаться анонимом.</p>
+        <div class="promo-actions">
+          <button class="btn btn-primary" id="greet-open-btn" type="button">Написать поздравление</button>
+          <span class="muted">Хотя бы одно поздравление — участие в розыгрыше 3 × 500 ₽.</span>
+        </div>
+      </section>
+
       <section class="hero">
         <div class="card balance-card">
           <div class="season-pill" id="season-pill">Сезон</div>
@@ -143,6 +156,60 @@
         <div class="modal-actions">
           <button class="btn btn-ghost" type="button" id="role-cancel">Отмена</button>
           <button class="btn btn-primary" type="submit" id="role-submit">Создать</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="greet-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="greet-modal-title">
+      <h3 id="greet-modal-title">Тайное поздравление</h3>
+      <p class="modal-hint">Доставка — 1 января 2027, полночь по времени получателя.</p>
+      <form id="greet-form">
+        <div class="field">
+          <label for="greet-search">Кому</label>
+          <input id="greet-search" placeholder="Поиск по нику…" autocomplete="off" />
+          <div id="greet-members" class="member-list">
+            <div class="member-empty">Загружаем участников…</div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="greet-tz">Часовой пояс получателя</label>
+          <input id="greet-tz" list="greet-tz-list" maxlength="64" autocomplete="off"
+                 placeholder="МСК, +3, UTC-5:30, Europe/Moscow" />
+          <datalist id="greet-tz-list">
+            <option value="МСК"></option>
+            <option value="Europe/Moscow"></option>
+            <option value="Europe/Kaliningrad"></option>
+            <option value="Europe/Minsk"></option>
+            <option value="Europe/Kyiv"></option>
+            <option value="UTC"></option>
+            <option value="+3"></option>
+            <option value="-5"></option>
+            <option value="UTC+5:30"></option>
+            <option value="Asia/Yekaterinburg"></option>
+            <option value="Asia/Novosibirsk"></option>
+            <option value="Asia/Vladivostok"></option>
+            <option value="Asia/Tbilisi"></option>
+            <option value="Asia/Yerevan"></option>
+            <option value="Asia/Almaty"></option>
+          </datalist>
+          <div class="hint">Подойдёт `+3`, `UTC-5:30`, `Europe/Moscow` или `МСК`.</div>
+        </div>
+        <div class="field">
+          <label for="greet-body">Поздравление</label>
+          <textarea id="greet-body" rows="5" maxlength="2000"
+                    placeholder="То, что он прочтёт ровно в полночь по своему времени…"></textarea>
+        </div>
+        <label class="check-row">
+          <input type="checkbox" id="greet-anon" />
+          <span>Анонимно — имя отправителя не показывать</span>
+        </label>
+        <div class="form-error" id="greet-form-error" hidden></div>
+        <div class="form-ok" id="greet-form-ok" hidden></div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" type="button" id="greet-cancel">Отмена</button>
+          <button class="btn btn-primary" type="submit" id="greet-submit">Отправить</button>
         </div>
       </form>
     </div>

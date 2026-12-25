@@ -68,6 +68,8 @@ async function boot() {
   $("app-view").hidden = false;
   renderUser(me);
   await loadOverview();
+  $("promo-banner").hidden = false;
+  loadGreetMeta();
 }
 
 function renderUser(me) {
@@ -289,7 +291,9 @@ $("role-modal").addEventListener("click", (event) => {
   if (event.target === $("role-modal")) closeRoleModal();
 });
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !$("role-modal").hidden) closeRoleModal();
+  if (event.key !== "Escape") return;
+  if (!$("greet-modal").hidden) closeGreetModal();
+  else if (!$("role-modal").hidden) closeRoleModal();
 });
 
 $("role-color").addEventListener("input", (event) => {
@@ -371,6 +375,139 @@ $("role-form").addEventListener("submit", async (event) => {
   } finally {
     submit.disabled = false;
     submit.textContent = "Создать";
+  }
+});
+
+// --- Тайные поздравления -----------------------------------------------------
+
+let greetMembers = null;
+let greetSelected = null;
+
+function closeGreetModal() {
+  $("greet-modal").hidden = true;
+}
+
+function renderMemberList() {
+  const box = $("greet-members");
+  const query = $("greet-search").value.trim().toLowerCase();
+  box.innerHTML = "";
+
+  if (!greetMembers) {
+    box.innerHTML = `<div class="member-empty">Загружаем участников…</div>`;
+    return;
+  }
+
+  const items = greetMembers.filter((m) => {
+    if (!query) return true;
+    return m.name.toLowerCase().includes(query) || m.username.toLowerCase().includes(query);
+  });
+
+  if (!items.length) {
+    box.innerHTML = `<div class="member-empty">Никого не нашлось.</div>`;
+    return;
+  }
+
+  for (const m of items) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "member-row" + (greetSelected && greetSelected.id === m.id ? " selected" : "");
+    row.innerHTML = `
+      <img class="member-avatar" src="${escapeHtml(m.avatar_url)}" alt="" />
+      <span class="member-name">${escapeHtml(m.name)}</span>
+      <span class="member-handle">@${escapeHtml(m.username)}</span>`;
+    row.addEventListener("click", () => {
+      greetSelected = m;
+      renderMemberList();
+      $("greet-form-error").hidden = true;
+    });
+    box.appendChild(row);
+  }
+}
+
+async function loadGreetMeta() {
+  try {
+    const data = await api("/api/me/greetings");
+    const count = $("greet-count");
+    count.hidden = false;
+    count.textContent = data.count
+      ? `Оформлено поздравлений: ${fmtInt(data.count)}`
+      : "Пока ни одного";
+  } catch { /* метка просто не покажется */ }
+}
+
+async function openGreetModal() {
+  $("greet-form").reset();
+  greetSelected = null;
+  $("greet-form-error").hidden = true;
+  $("greet-form-ok").hidden = true;
+  $("greet-modal").hidden = false;
+  $("greet-search").value = "";
+  renderMemberList();
+
+  if (!greetMembers) {
+    try {
+      const data = await api("/api/members");
+      greetMembers = data.items || [];
+    } catch (err) {
+      greetMembers = [];
+      showError($("greet-form-error"), err.message);
+    }
+    renderMemberList();
+  }
+  $("greet-search").focus();
+}
+
+$("greet-open-btn").addEventListener("click", openGreetModal);
+$("greet-cancel").addEventListener("click", closeGreetModal);
+$("greet-modal").addEventListener("click", (event) => {
+  if (event.target === $("greet-modal")) closeGreetModal();
+});
+$("greet-search").addEventListener("input", renderMemberList);
+
+$("greet-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const errorBox = $("greet-form-error");
+  const okBox = $("greet-form-ok");
+  const submit = $("greet-submit");
+  errorBox.hidden = true;
+  okBox.hidden = true;
+
+  if (!greetSelected) {
+    showError(errorBox, "Выбери получателя из списка.");
+    return;
+  }
+  const tz = $("greet-tz").value.trim();
+  if (!tz) {
+    showError(errorBox, "Укажи часовой пояс получателя.");
+    return;
+  }
+  const body = $("greet-body").value.trim();
+  if (!body) {
+    showError(errorBox, "Напиши само поздравление.");
+    return;
+  }
+
+  submit.disabled = true;
+  submit.textContent = "Отправляем…";
+  try {
+    await api("/api/me/greetings", {
+      method: "POST",
+      body: JSON.stringify({
+        recipient_id: greetSelected.id,
+        tz,
+        body,
+        anonymous: $("greet-anon").checked,
+      }),
+    });
+    okBox.hidden = false;
+    okBox.textContent = `Поздравление для ${greetSelected.name} записано.`;
+    loadGreetMeta();
+    setTimeout(closeGreetModal, 1400);
+  } catch (err) {
+    showError(errorBox, err.message);
+  } finally {
+    submit.disabled = false;
+    submit.textContent = "Отправить";
   }
 });
 

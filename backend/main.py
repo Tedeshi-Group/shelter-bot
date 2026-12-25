@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, or_, select
 
+from backend import greetings
 from backend.auth import require_admin, require_user, router as auth_router
 from backend.formatting import (
     currency_payload,
@@ -391,6 +392,51 @@ async def me_create_role(body: RoleCreateBody, user: dict = Depends(require_user
     except RoleCreateError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"ok": True, **result}
+
+
+# --- Тайные поздравления ----------------------------------------------------
+
+
+class GreetingBody(BaseModel):
+    recipient_id: int = Field(..., description="Discord ID получателя")
+    tz: str = Field(..., max_length=64, description="Часовой пояс получателя")
+    body: str = Field(..., max_length=2000)
+    anonymous: bool = False
+
+
+@app.get("/api/members")
+async def member_list(user: dict = Depends(require_user)) -> dict:
+    """Участники сервера для выбора получателя поздравления."""
+    items = await greetings.guild_members()
+    uid = int(user["id"])
+    return {"items": [m for m in items if m["id"] != uid]}
+
+
+@app.get("/api/me/greetings")
+async def me_greetings(user: dict = Depends(require_user)) -> dict:
+    uid = int(user["id"])
+    rows = await greetings.my_greetings(uid)
+    members = await greetings.guild_members()
+    return {
+        "count": len(rows),
+        "deliver_at": greetings.deliver_at_iso(),
+        "items": greetings.greeting_items(rows, members),
+    }
+
+
+@app.post("/api/me/greetings")
+async def me_create_greeting(body: GreetingBody, user: dict = Depends(require_user)) -> dict:
+    try:
+        row = await greetings.create_greeting(
+            int(user["id"]),
+            int(body.recipient_id),
+            body.tz,
+            body.body,
+            bool(body.anonymous),
+        )
+    except greetings.GreetingError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, "id": row.id, "deliver_at": row.deliver_at.isoformat() + "Z"}
 
 
 # --- Admin ------------------------------------------------------------------

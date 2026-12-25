@@ -370,7 +370,7 @@ td.num { font-variant-numeric: tabular-nums; font-weight: 650; }
   margin-bottom: 14px;
 }
 
-input, select {
+input, select, textarea {
   background: var(--bg-soft);
   color: var(--ink);
   border: 1px solid var(--border);
@@ -380,10 +380,12 @@ input, select {
   min-width: 0;
 }
 
-input:focus, select:focus, button:focus-visible {
+input:focus, select:focus, textarea:focus, button:focus-visible {
   outline: 2px solid rgba(107, 178, 247, 0.5);
   outline-offset: 1px;
 }
+
+textarea { resize: vertical; line-height: 1.5; }
 
 .tabs {
   display: flex;
@@ -589,6 +591,9 @@ input:focus, select:focus, button:focus-visible {
   padding: 20px;
 }
 
+/* `hidden` должен побеждать display:grid, иначе модалка всегда на экране */
+.modal-backdrop[hidden] { display: none; }
+
 .modal {
   width: min(430px, 100%);
   background: linear-gradient(180deg, var(--surface-2), var(--surface));
@@ -631,3 +636,153 @@ input[type="color"] {
 
 .form-error { color: var(--danger); font-size: 13px; margin-top: 12px; }
 .form-ok { color: var(--ok); font-size: 13px; margin-top: 12px; }
+
+/* --- Баннер «Временная возможность» ---------------------------------------- */
+
+.promo {
+  position: relative;
+  margin-bottom: 16px;
+  padding: 20px 22px;
+  border-radius: var(--radius);
+  background:
+    linear-gradient(180deg, rgba(107, 178, 247, 0.12), rgba(107, 178, 247, 0.03)),
+    var(--surface);
+  border: 1px solid rgba(107, 178, 247, 0.4);
+  box-shadow: inset 0 1px 0 rgba(140, 198, 255, 0.16);
+  overflow: hidden;
+}
+
+.promo::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent-strong), transparent);
+}
+
+.promo-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.promo-tag {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border: 1px solid rgba(107, 178, 247, 0.35);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.promo-count { font-size: 12px; color: var(--muted); }
+
+.promo h2 { margin: 0 0 6px; font-size: 19px; }
+
+.promo p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+  max-width: 64ch;
+}
+
+.promo-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.promo-actions .muted { font-size: 12px; }
+
+/* --- Список получателей ----------------------------------------------------- */
+
+.modal-wide { width: min(540px, 100%); }
+
+.member-list {
+  margin-top: 4px;
+  max-height: 216px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-soft);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.member-empty {
+  padding: 18px 10px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.member-row:hover { background: var(--accent-soft); }
+
+.member-row.selected {
+  background: var(--accent-soft);
+  border-color: rgba(107, 178, 247, 0.5);
+}
+
+.member-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: var(--surface-2);
+}
+
+.member-name {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.member-handle {
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.check-row input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  accent-color: var(--accent);
+}
