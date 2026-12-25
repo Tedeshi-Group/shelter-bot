@@ -1,4 +1,5 @@
 const $ = (id) => document.getElementById(id);
+const { escapeHtml, fmtInt, currencyHtml } = window.Fmt;
 
 async function api(path, options = {}) {
   const res = await fetch(path, {
@@ -72,9 +73,10 @@ async function refreshAll() {
     $("season-sub").textContent = `Управление ботом · ${overview.season.label}`;
     $("stat-users").textContent = String(overview.stats.users);
     $("stat-roles").textContent = String(overview.stats.custom_roles);
-    $("stat-issued").textContent = `${overview.stats.season_issued} ${overview.season.currency}`;
+    $("stat-issued").innerHTML =
+      `${fmtInt(overview.stats.season_issued)} ${currencyHtml(overview.season.currency)}`;
     $("set-season").textContent = overview.season.label;
-    $("set-currency").textContent = overview.season.currency;
+    $("set-currency").innerHTML = currencyHtml(overview.season.currency) || "—";
     $("set-daily").textContent = overview.settings.daily_public ? "да" : "нет";
     $("set-invite").textContent = overview.settings.discord_invite;
     $("set-guild").textContent = String(overview.settings.guild_id);
@@ -99,14 +101,14 @@ async function loadUsers(query = "") {
       body.innerHTML = `<tr><td colspan="4" class="muted">Никого не найдено.</td></tr>`;
       return;
     }
-    const currency = currentOverview ? currentOverview.season.currency : "";
+    const currency = currentOverview ? currentOverview.season.currency : null;
     body.innerHTML = "";
     for (const u of data.items) {
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td>${escapeHtml(u.username)}</td>
         <td class="mono">${u.discord_id}</td>
-        <td class="num">${u.balance} ${escapeHtml(currency)}</td>
+        <td class="num">${fmtInt(u.balance)} ${currencyHtml(currency)}</td>
         <td>
           <div class="toolbar" style="margin:0">
             <input data-id="${u.discord_id}" class="delta-input" type="number" placeholder="+/-" style="width:90px" />
@@ -144,14 +146,6 @@ async function loadRoles() {
   } catch (err) {
     body.innerHTML = `<tr><td colspan="4" class="muted">${escapeHtml(err.message)}</td></tr>`;
   }
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 }
 
 $("tabs").addEventListener("click", (e) => {
@@ -234,7 +228,7 @@ $("save-currency").addEventListener("click", async () => {
       method: "PUT",
       body: JSON.stringify({ currency_emoji: $("currency-emoji").value }),
     });
-    msg.textContent = `Сохранено: ${res.currency_emoji || "(сезонное имя)"}`;
+    msg.textContent = res.currency_emoji ? "Сохранено." : "Сброшено на сезонное имя.";
     await refreshAll();
   } catch (err) {
     msg.textContent = err.message;
@@ -281,11 +275,6 @@ $("daily-off").addEventListener("click", async () => {
   } catch (err) {
     msg.textContent = err.message;
   }
-});
-
-$("logout-btn").addEventListener("click", async () => {
-  await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
-  location.href = "/";
 });
 
 boot();

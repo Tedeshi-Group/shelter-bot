@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import logging
 import subprocess
 import sys
@@ -13,6 +14,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, or_, select
 
 from backend.auth import require_admin, require_user, router as auth_router
+from backend.formatting import (
+    currency_payload,
+    duration_human,
+    duration_words,
+    human_day,
+    human_reason,
+    season_glyph,
+    season_title,
+)
+from backend.role_create import RoleCreateError, create_custom_role
 from backend.session import COOKIE_NAME, load_session
 from backend.settings import get_settings
 from cogs.economy import (
@@ -24,10 +35,10 @@ from cogs.economy import (
     current_season,
     daily_notifications_open,
     get_setting,
-    season_label,
     set_points,
     set_setting,
 )
+from cogs.roles import MAX_ROLES_PER_USER, _parse_color
 from config import DAILY_EVENT_POOL, DAILY_REWARD, ROLE_CREATE_COST
 from database import AsyncSessionLocal, engine
 from models import (
@@ -78,8 +89,9 @@ async def public_info() -> dict:
     display = await currency_display(currency)
     return {
         "season_key": season,
-        "season_label": season_label(season),
-        "currency": display,
+        "season_label": season_title(season),
+        "season_glyph": season_glyph(season),
+        "currency": currency_payload(display),
         "discord_invite": settings.discord_invite,
         "guild_id": settings.guild_id,
     }
@@ -91,15 +103,6 @@ def _utc_now() -> datetime:
 
 def _utc_day() -> str:
     return _utc_now().strftime("%Y-%m-%d")
-
-
-def _fmt_duration(seconds: int) -> str:
-    seconds = int(seconds or 0)
-    hours, rem = divmod(seconds, 3600)
-    minutes = rem // 60
-    if hours:
-        return f"{hours}ч {minutes}м"
-    return f"{minutes}м"
 
 
 # --- User cabinet -----------------------------------------------------------
@@ -168,8 +171,9 @@ async def me_overview(user: dict = Depends(require_user)) -> dict:
         ).scalars().all()
         grants = (
             await db.execute(
-                select(RoleGrant, CustomRole)
+                select(RoleGrant, CustomRole, User.username)
                 .join(CustomRole, CustomRole.role_id == RoleGrant.role_id)
+                .outerjoin(User, User.discord_id == RoleGrant.granted_by)
                 .where(RoleGrant.user_discord_id == uid)
                 .order_by(RoleGrant.granted_at.desc())
             )
@@ -184,10 +188,13 @@ async def me_overview(user: dict = Depends(require_user)) -> dict:
             )
         ).scalars().all()
 
+        transaction_items = await _transaction_items(db, recent)
+
     daily_payload = None
     if daily is not None:
         daily_payload = {
             "day": daily.day,
+            "day_label": human_day(daily.day),
             "claimed": daily.claimed,
             "reward": DAILY_REWARD,
             "tasks": [
@@ -204,14 +211,7 @@ async def me_overview(user: dict = Depends(require_user)) -> dict:
             ],
         }
 
-    def role_dict(role: CustomRole) -> dict:
-        return {
-            "role_id": role.role_id,
-            "name": role.name,
-            "color": f"#{role.color:06X}",
-            "voice_channel_id": role.voice_channel_id,
-            "created_at": role.created_at.isoformat(),
-        }
+    role_items = _role_items(owned_roles, grants)
 
     return {
         "user": {
@@ -222,8 +222,9 @@ async def me_overview(user: dict = Depends(require_user)) -> dict:
         },
         "season": {
             "key": season,
-            "label": season_label(season),
-            "currency": display,
+            "label": season_title(season),
+            "glyph": season_glyph(season),
+            "currency": currency_payload(display),
             "balance": balance,
         },
         "daily": {
@@ -232,35 +233,108 @@ async def me_overview(user: dict = Depends(require_user)) -> dict:
         },
         "voice": {
             "total_seconds": int(total_voice),
-            "total_human": _fmt_duration(total_voice),
+            "total_human": duration_human(total_voice),
             "month_seconds": int(month_voice),
-            "month_human": _fmt_duration(month_voice),
+            "month_human": duration_human(month_voice),
             "today_seconds": int(today_voice),
-            "today_human": _fmt_duration(today_voice),
+            "today_human": duration_human(today_voice),
         },
         "roles": {
-            "owned": [role_dict(r) for r in owned_roles],
-            "granted": [
-                {
-                    "role": role_dict(role),
-                    "worn": grant.worn,
-                    "granted_at": grant.granted_at.isoformat(),
-                }
-                for grant, role in grants
-            ],
-            "create_cost": ROLE_CREATE_COST,
+            "items": role_items,
+            "create": {
+                "cost": ROLE_CREATE_COST,
+                "limit": MAX_ROLES_PER_USER,
+                "used": len(owned_roles),
+                "can": len(owned_roles) < MAX_ROLES_PER_USER and balance >= ROLE_CREATE_COST,
+            },
         },
-        "transactions": [
-            {
-                "id": t.id,
-                "amount": t.amount,
-                "reason": t.reason,
-                "season": t.season,
-                "created_at": t.created_at.isoformat(),
-            }
-            for t in recent
-        ],
+        "transactions": transaction_items,
     }
+
+
+async def _transaction_items(db, rows) -> list[dict]:
+    """Транзакции с человекочитаемым заголовком и деталями (длительность войса, день дейлика)."""
+    voice_ids = [
+        t.source_id for t in rows
+        if t.source_type == "voice_session" and t.source_id is not None
+    ]
+    daily_ids = [
+        t.source_id for t in rows
+        if t.source_type == "daily_challenge" and t.source_id is not None
+    ]
+
+    durations: dict[int, int] = {}
+    if voice_ids:
+        result = await db.execute(
+            select(VoiceSession.id, VoiceSession.duration_seconds)
+            .where(VoiceSession.id.in_(voice_ids))
+        )
+        durations = {row[0]: row[1] for row in result.all() if row[1] is not None}
+
+    days: dict[int, str] = {}
+    if daily_ids:
+        result = await db.execute(
+            select(DailyChallenge.id, DailyChallenge.day).where(DailyChallenge.id.in_(daily_ids))
+        )
+        days = {row[0]: row[1] for row in result.all()}
+
+    items = []
+    for t in rows:
+        title, kind = human_reason(t.reason, t.source_type)
+        detail = None
+        if t.source_type == "voice_session" and t.source_id in durations:
+            detail = duration_words(durations[t.source_id])
+        elif t.source_type == "daily_challenge" and t.source_id in days:
+            day_label = human_day(days[t.source_id])
+            detail = f"дейлик за {day_label}" if day_label else None
+        items.append({
+            "id": t.id,
+            "amount": t.amount,
+            "title": title,
+            "detail": detail,
+            "kind": kind,
+            "season": t.season,
+            "season_label": season_title(t.season),
+            "created_at": t.created_at.isoformat(),
+        })
+    return items
+
+
+def _role_items(owned_roles, grants) -> list[dict]:
+    """Одна карточка на роль: своя роль и выданная одна и та же роль не дублируются."""
+    owned_ids = {role.role_id for role in owned_roles}
+    grants_by_role_id = {role.role_id: grant for grant, role, _username in grants}
+
+    items = []
+    for role in owned_roles:
+        grant = grants_by_role_id.get(role.role_id)
+        items.append({
+            "role_id": role.role_id,
+            "name": role.name,
+            "color": f"#{role.color:06X}",
+            "is_owner": True,
+            "worn": bool(grant.worn) if grant is not None else False,
+            "created_at": role.created_at.isoformat(),
+            "granted_at": grant.granted_at.isoformat() if grant is not None else None,
+            "granted_by_name": None,
+            "voice_channel_id": role.voice_channel_id,
+        })
+
+    for grant, role, granter_username in grants:
+        if role.role_id in owned_ids:
+            continue
+        items.append({
+            "role_id": role.role_id,
+            "name": role.name,
+            "color": f"#{role.color:06X}",
+            "is_owner": False,
+            "worn": bool(grant.worn),
+            "created_at": role.created_at.isoformat(),
+            "granted_at": grant.granted_at.isoformat(),
+            "granted_by_name": granter_username,
+            "voice_channel_id": role.voice_channel_id,
+        })
+    return items
 
 
 @app.get("/api/me/transactions")
@@ -278,18 +352,45 @@ async def me_transactions(
                 .limit(limit)
             )
         ).scalars().all()
-    return {
-        "items": [
-            {
-                "id": t.id,
-                "amount": t.amount,
-                "reason": t.reason,
-                "season": t.season,
-                "created_at": t.created_at.isoformat(),
-            }
-            for t in rows
-        ]
-    }
+        items = await _transaction_items(db, rows)
+    return {"items": items}
+
+
+class RoleCreateBody(BaseModel):
+    name: str = Field(..., max_length=100)
+    color: str = Field(..., max_length=7, description="Цвет в hex, например #FF00AA")
+    icon_base64: str = Field(..., description="Иконка роли в base64 (PNG/JPG/WebP/GIF)")
+
+
+@app.post("/api/me/roles")
+async def me_create_role(body: RoleCreateBody, user: dict = Depends(require_user)) -> dict:
+    """Создаёт кастомную роль: списывает стоимость и создаёт роль в Discord."""
+    name = (body.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Название роли не может быть пустым.")
+
+    color = _parse_color(body.color or "")
+    if color is None:
+        raise HTTPException(status_code=400, detail="Цвет должен быть hex, например #FF00AA.")
+
+    if len(body.icon_base64) > 400_000:
+        raise HTTPException(status_code=400, detail="Иконка больше 256KB.")
+    try:
+        icon = base64.b64decode(body.icon_base64, validate=True)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Не удалось прочитать иконку роли.")
+
+    try:
+        result = await create_custom_role(
+            int(user["id"]),
+            user.get("username") or str(user["id"]),
+            name,
+            color,
+            icon,
+        )
+    except RoleCreateError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"ok": True, **result}
 
 
 # --- Admin ------------------------------------------------------------------
@@ -327,14 +428,19 @@ async def admin_overview(_: dict = Depends(require_admin)) -> dict:
         ).scalar_one()
 
     return {
-        "season": {"key": season, "label": season_label(season), "currency": display},
+        "season": {
+            "key": season,
+            "label": season_title(season),
+            "glyph": season_glyph(season),
+            "currency": currency_payload(display),
+        },
         "stats": {
             "users": int(users_count),
             "custom_roles": int(roles_count),
             "voice_total_seconds": int(voice_total),
-            "voice_total_human": _fmt_duration(voice_total),
+            "voice_total_human": duration_human(voice_total),
             "voice_month_seconds": int(voice_month),
-            "voice_month_human": _fmt_duration(voice_month),
+            "voice_month_human": duration_human(voice_month),
             "season_issued": int(season_issued),
         },
         "settings": {
@@ -473,7 +579,7 @@ async def admin_user_detail(user_id: int, _: dict = Depends(require_admin)) -> d
             "created_at": user.created_at.isoformat(),
             "balance": balance,
             "voice_total_seconds": int(voice),
-            "voice_total_human": _fmt_duration(voice),
+            "voice_total_human": duration_human(voice),
         },
         "transactions": [
             {

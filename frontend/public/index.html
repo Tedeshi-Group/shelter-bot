@@ -32,9 +32,7 @@
         </div>
         <div class="nav">
           <a class="active" href="/">Кабинет</a>
-          <a href="https://discord.gg/fleer" target="_blank" rel="noopener">Discord</a>
           <a id="admin-link" href="https://a.shelter.tedeshi.ru/" hidden>Админка</a>
-          <button type="button" id="logout-btn">Выйти</button>
         </div>
         <div class="user-chip">
           <img id="avatar" alt="" />
@@ -55,33 +53,41 @@
             <span id="balance-value">0</span>
             <span class="balance-unit" id="balance-unit"></span>
           </div>
-          <div class="muted" style="margin-top:10px">Балансы не переносятся между сезонами.</div>
+          <div class="muted" style="margin-top:12px">Балансы не переносятся между сезонами.</div>
         </div>
         <div class="card">
-          <h2>Сегодня</h2>
-          <div class="grid" style="grid-template-columns:1fr 1fr; gap:12px">
+          <h2>Войс</h2>
+          <div class="stat-row">
             <div class="stat">
-              <div class="label">Войс сегодня</div>
+              <div class="label">Сегодня</div>
               <div class="value" id="voice-today">—</div>
             </div>
             <div class="stat">
-              <div class="label">Войс за месяц</div>
+              <div class="label">За месяц</div>
               <div class="value" id="voice-month">—</div>
             </div>
+            <div class="stat">
+              <div class="label">Всего</div>
+              <div class="value" id="voice-total">—</div>
+            </div>
           </div>
-          <div class="muted" style="margin-top:12px">Всего: <span id="voice-total">—</span></div>
+          <div class="muted" style="margin-top:14px">Баллы начисляются за время в голосовых каналах.</div>
         </div>
       </section>
 
-      <section class="grid" style="margin-bottom:16px">
+      <section class="card" style="margin-bottom:16px">
+        <div class="card-head">
+          <h2>Мои роли</h2>
+          <button class="btn btn-primary btn-sm" id="role-create-btn" type="button">Создать роль</button>
+        </div>
+        <div id="roles-box" class="list"></div>
+        <div class="cost-line" id="roles-cost" style="margin-top:14px"></div>
+      </section>
+
+      <section class="grid grid-2" style="margin-bottom:16px">
         <div class="card">
           <h2>Дейлик</h2>
           <div id="daily-box" class="list"></div>
-        </div>
-        <div class="card">
-          <h2>Мои роли</h2>
-          <div id="roles-box" class="list"></div>
-          <div class="muted" style="margin-top:12px" id="roles-cost"></div>
         </div>
         <div class="card">
           <h2>Профиль</h2>
@@ -95,7 +101,7 @@
 
       <section class="card">
         <h2>Последние операции</h2>
-        <div id="tx-box" class="list"></div>
+        <div id="tx-box" class="tx-list"></div>
       </section>
 
       <div class="footer-links">
@@ -104,6 +110,45 @@
       </div>
     </div>
   </div>
+
+  <div id="role-modal" class="modal-backdrop" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="role-modal-title">
+      <h3 id="role-modal-title">Новая роль</h3>
+      <p class="modal-hint">Роль появится в Discord: своя иконка, цвет и приватный войс-канал.</p>
+      <form id="role-form">
+        <div class="field">
+          <label for="role-name">Название</label>
+          <input id="role-name" maxlength="100" placeholder="Например, Снежный барс" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="role-color">Цвет</label>
+          <div class="color-row">
+            <input id="role-color" type="color" value="#6bb2f7" />
+            <span class="mono" id="role-color-value">#6BB2F7</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="role-icon">Иконка</label>
+          <div class="icon-row">
+            <img id="role-icon-preview" class="icon-preview" alt="Превью иконки" hidden />
+            <div style="flex:1">
+              <input id="role-icon" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
+              <div class="hint">Квадрат, PNG/JPG/WebP/GIF, до 256KB — ужмём до 256×256.</div>
+            </div>
+          </div>
+        </div>
+        <div class="cost-line" id="role-modal-cost"></div>
+        <div class="form-error" id="role-form-error" hidden></div>
+        <div class="form-ok" id="role-form-ok" hidden></div>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" type="button" id="role-cancel">Отмена</button>
+          <button class="btn btn-primary" type="submit" id="role-submit">Создать</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/shared/format.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
