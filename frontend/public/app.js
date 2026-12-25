@@ -384,8 +384,63 @@ $("role-form").addEventListener("submit", async (event) => {
 let greetMembers = null;
 let greetSelected = null;
 
+const MEMBER_BG = "rgba(107, 178, 247, 0.18)";
+const MEMBER_BORDER = "rgba(107, 178, 247, 0.6)";
+
 function closeGreetModal() {
   $("greet-modal").hidden = true;
+}
+
+function clearMemberSelection() {
+  const box = $("greet-members");
+  const rows = box && box.children ? Array.from(box.children) : [];
+  for (const row of rows) {
+    row.className = "member-row";
+    if (row.style) {
+      row.style.background = "";
+      row.style.borderColor = "";
+    }
+    const kids = row.children ? Array.from(row.children) : [];
+    for (const kid of kids) {
+      if (kid.type === "radio") kid.checked = false;
+    }
+  }
+}
+
+function selectMember(member, row) {
+  greetSelected = member;
+  clearMemberSelection();
+  row.className = "member-row selected";
+  // Инлайн-стиль, чтобы выбор был виден даже со старым CSS из кеша.
+  if (row.style) {
+    row.style.background = MEMBER_BG;
+    row.style.borderColor = MEMBER_BORDER;
+  }
+  const kids = row.children ? Array.from(row.children) : [];
+  for (const kid of kids) {
+    if (kid.type === "radio") kid.checked = true;
+  }
+  const picked = $("greet-picked");
+  picked.hidden = false;
+  picked.textContent = `Получатель: ${member.name} (@${member.username})`;
+  if (picked.style) picked.style.color = "#8cc6ff";
+  $("greet-form-error").hidden = true;
+}
+
+// Запасной путь: читаем отмеченный radio прямо из DOM.
+function checkedRecipient() {
+  const box = $("greet-members");
+  const rows = box && box.children ? Array.from(box.children) : [];
+  for (const row of rows) {
+    const kids = row.children ? Array.from(row.children) : [];
+    for (const kid of kids) {
+      if (kid.type === "radio" && kid.checked) {
+        const id = Number(kid.value);
+        return (greetMembers || []).find((m) => m.id === id) || null;
+      }
+    }
+  }
+  return null;
 }
 
 function renderMemberList() {
@@ -409,20 +464,100 @@ function renderMemberList() {
   }
 
   for (const m of items) {
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "member-row" + (greetSelected && greetSelected.id === m.id ? " selected" : "");
-    row.innerHTML = `
-      <img class="member-avatar" src="${escapeHtml(m.avatar_url)}" alt="" />
-      <span class="member-name">${escapeHtml(m.name)}</span>
-      <span class="member-handle">@${escapeHtml(m.username)}</span>`;
-    row.addEventListener("click", () => {
-      greetSelected = m;
-      renderMemberList();
-      $("greet-form-error").hidden = true;
-    });
+    const selected = Boolean(greetSelected && greetSelected.id === m.id);
+
+    const row = document.createElement("label");
+    row.className = "member-row" + (selected ? " selected" : "");
+    if (selected && row.style) {
+      row.style.background = MEMBER_BG;
+      row.style.borderColor = MEMBER_BORDER;
+    }
+
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "greet-recipient";
+    input.value = String(m.id);
+    input.className = "member-radio";
+    input.checked = selected;
+    input.addEventListener("change", () => selectMember(m, row));
+
+    const avatar = document.createElement("img");
+    avatar.className = "member-avatar";
+    avatar.src = m.avatar_url;
+    avatar.alt = "";
+
+    const name = document.createElement("span");
+    name.className = "member-name";
+    name.textContent = m.name;
+
+    const handle = document.createElement("span");
+    handle.className = "member-handle";
+    handle.textContent = "@" + m.username;
+
+    row.appendChild(input);
+    row.appendChild(avatar);
+    row.appendChild(name);
+    row.appendChild(handle);
+
+    // Клик по всей строке — независимо от radio.
+    row.addEventListener("click", () => selectMember(m, row));
     box.appendChild(row);
   }
+}
+
+// --- Часовой пояс ------------------------------------------------------------
+
+function offsetToTz(minutes) {
+  const sign = minutes < 0 ? "-" : "+";
+  const abs = Math.abs(minutes);
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  return `${sign}${h}${m ? ":" + String(m).padStart(2, "0") : ""}`;
+}
+
+function tzLabel(minutes) {
+  const sign = minutes < 0 ? "−" : "+";
+  const abs = Math.abs(minutes);
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  return `UTC${sign}${h}${m ? ":" + String(m).padStart(2, "0") : ""}`;
+}
+
+function selectedTzText() {
+  const sel = $("greet-tz-select");
+  try {
+    if (sel && sel.options && sel.options[sel.selectedIndex]) {
+      return sel.options[sel.selectedIndex].text;
+    }
+  } catch { /* в тестовой заглушке options нет */ }
+  return tzLabel(Number(sel.value));
+}
+
+function currentTzValue() {
+  const sel = $("greet-tz-select");
+  if (sel.value === "__other__") return $("greet-tz").value.trim();
+  return offsetToTz(Number(sel.value));
+}
+
+function updateTzHint() {
+  const sel = $("greet-tz-select");
+  const other = sel.value === "__other__";
+  const manual = $("greet-tz");
+  manual.hidden = !other;
+  const hint = $("greet-tz-hint");
+
+  if (other) {
+    hint.textContent = "Примеры: +5:45, UTC-3, Asia/Kolkata. Полночь 1 января по его времени.";
+    return;
+  }
+
+  const minutes = Number(sel.value);
+  const deliver = new Date(Date.UTC(2027, 0, 1, 0, 0, 0) - minutes * 60000);
+  const local = deliver.toLocaleString("ru-RU", {
+    day: "numeric", month: "long", hour: "2-digit", minute: "2-digit",
+  });
+  hint.textContent =
+    `Придёт 1 января в 00:00 по времени: ${selectedTzText()} — это ${local} по твоему времени.`;
 }
 
 async function loadGreetMeta() {
@@ -441,8 +576,10 @@ async function openGreetModal() {
   greetSelected = null;
   $("greet-form-error").hidden = true;
   $("greet-form-ok").hidden = true;
+  $("greet-picked").hidden = true;
   $("greet-modal").hidden = false;
   $("greet-search").value = "";
+  updateTzHint();
   renderMemberList();
 
   if (!greetMembers) {
@@ -465,6 +602,7 @@ $("greet-modal").addEventListener("click", (event) => {
   if (event.target === $("greet-modal")) closeGreetModal();
 });
 $("greet-search").addEventListener("input", renderMemberList);
+$("greet-tz-select").addEventListener("change", updateTzHint);
 
 $("greet-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -474,13 +612,21 @@ $("greet-form").addEventListener("submit", async (event) => {
   errorBox.hidden = true;
   okBox.hidden = true;
 
-  if (!greetSelected) {
-    showError(errorBox, "Выбери получателя из списка.");
+  const recipient = greetSelected || checkedRecipient();
+  if (!recipient) {
+    showError(errorBox, "Выбери получателя из списка — нажми на нужного человека.");
     return;
   }
-  const tz = $("greet-tz").value.trim();
+  if (!greetSelected) {
+    greetSelected = recipient;
+    $("greet-picked").hidden = false;
+    $("greet-picked").textContent = `Получатель: ${recipient.name} (@${recipient.username})`;
+  }
+
+  const sel = $("greet-tz-select");
+  const tz = currentTzValue();
   if (!tz) {
-    showError(errorBox, "Укажи часовой пояс получателя.");
+    showError(errorBox, "Укажи часовой пояс вручную — например +3 или Europe/Moscow.");
     return;
   }
   const body = $("greet-body").value.trim();
@@ -495,14 +641,14 @@ $("greet-form").addEventListener("submit", async (event) => {
     await api("/api/me/greetings", {
       method: "POST",
       body: JSON.stringify({
-        recipient_id: greetSelected.id,
+        recipient_id: recipient.id,
         tz,
         body,
         anonymous: $("greet-anon").checked,
       }),
     });
     okBox.hidden = false;
-    okBox.textContent = `Поздравление для ${greetSelected.name} записано.`;
+    okBox.textContent = `Поздравление для ${recipient.name} записано.`;
     loadGreetMeta();
     setTimeout(closeGreetModal, 1400);
   } catch (err) {

@@ -811,6 +811,7 @@ input[type="color"] {
 }
 
 .member-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -827,9 +828,26 @@ input[type="color"] {
 
 .member-row:hover { background: var(--accent-soft); }
 
-.member-row.selected {
+.member-row.selected,
+.member-row:has(.member-radio:checked) {
   background: var(--accent-soft);
   border-color: rgba(107, 178, 247, 0.5);
+}
+
+.member-radio {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  pointer-events: none;
+}
+
+.member-picked {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent-strong);
 }
 
 .member-avatar {

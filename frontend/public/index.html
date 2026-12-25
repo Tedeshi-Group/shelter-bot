@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
@@ -185,33 +185,51 @@
       <form id="greet-form">
         <div class="field">
           <label for="greet-search">Кому</label>
-          <input id="greet-search" placeholder="Поиск по нику…" autocomplete="off" />
+          <input id="greet-search" placeholder="Найди друга по нику…" autocomplete="off" />
           <div id="greet-members" class="member-list">
             <div class="member-empty">Загружаем участников…</div>
           </div>
+          <div class="member-picked" id="greet-picked" hidden></div>
         </div>
         <div class="field">
-          <label for="greet-tz">Часовой пояс получателя</label>
-          <input id="greet-tz" list="greet-tz-list" maxlength="64" autocomplete="off"
-                 placeholder="МСК, +3, UTC-5:30, Europe/Moscow" />
-          <datalist id="greet-tz-list">
-            <option value="МСК"></option>
-            <option value="Europe/Moscow"></option>
-            <option value="Europe/Kaliningrad"></option>
-            <option value="Europe/Minsk"></option>
-            <option value="Europe/Kyiv"></option>
-            <option value="UTC"></option>
-            <option value="+3"></option>
-            <option value="-5"></option>
-            <option value="UTC+5:30"></option>
-            <option value="Asia/Yekaterinburg"></option>
-            <option value="Asia/Novosibirsk"></option>
-            <option value="Asia/Vladivostok"></option>
-            <option value="Asia/Tbilisi"></option>
-            <option value="Asia/Yerevan"></option>
-            <option value="Asia/Almaty"></option>
-          </datalist>
-          <div class="hint">Подойдёт `+3`, `UTC-5:30`, `Europe/Moscow` или `МСК`.</div>
+          <label for="greet-tz-select">Часовой пояс друга</label>
+          <select id="greet-tz-select">
+            <optgroup label="Россия">
+              <option value="180" selected>Москва, Санкт-Петербург · МСК (UTC+3)</option>
+              <option value="120">Калининград (UTC+2)</option>
+              <option value="240">Самара, Саратов (UTC+4)</option>
+              <option value="300">Екатеринбург, Пермь (UTC+5)</option>
+              <option value="360">Омск (UTC+6)</option>
+              <option value="420">Красноярск, Новосибирск (UTC+7)</option>
+              <option value="480">Иркутск (UTC+8)</option>
+              <option value="540">Якутск (UTC+9)</option>
+              <option value="600">Владивосток (UTC+10)</option>
+              <option value="660">Магадан (UTC+11)</option>
+              <option value="720">Камчатка (UTC+12)</option>
+            </optgroup>
+            <optgroup label="Соседние страны">
+              <option value="180">Минск (UTC+3)</option>
+              <option value="120">Киев (UTC+2)</option>
+              <option value="240">Тбилиси, Ереван, Баку (UTC+4)</option>
+              <option value="300">Алматы, Ташкент (UTC+5)</option>
+            </optgroup>
+            <optgroup label="Мир">
+              <option value="0">Лондон, Лиссабон (UTC+0)</option>
+              <option value="60">Берлин, Париж, Варшава (UTC+1)</option>
+              <option value="120">Афины, Бухарест (UTC+2)</option>
+              <option value="240">Дубай (UTC+4)</option>
+              <option value="330">Дели (UTC+5:30)</option>
+              <option value="480">Пекин, Шанхай, Гонконг (UTC+8)</option>
+              <option value="540">Токио, Сеул (UTC+9)</option>
+              <option value="-300">Нью-Йорк, Торонто (UTC−5)</option>
+              <option value="-360">Чикаго (UTC−6)</option>
+              <option value="-480">Лос-Анджелес, Ванкувер (UTC−8)</option>
+            </optgroup>
+            <option value="__other__">Другой вариант…</option>
+          </select>
+          <input id="greet-tz" maxlength="64" autocomplete="off" hidden
+                 placeholder="Например: +5:45, UTC-3, Asia/Kolkata" />
+          <div class="hint" id="greet-tz-hint"></div>
         </div>
         <div class="field">
           <label for="greet-body">Поздравление</label>
@@ -232,7 +250,7 @@
     </div>
   </div>
 
-  <script src="/shared/format.js"></script>
-  <script src="/app.js"></script>
+  <script src="/shared/format.js?v=2"></script>
+  <script src="/app.js?v=2"></script>
 </body>
 </html>
