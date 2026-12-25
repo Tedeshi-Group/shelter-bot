@@ -7,8 +7,13 @@ services:
     environment:
       DATABASE_URL: sqlite:////data/shelter_bot.db
       GUILD_ID: ${GUILD_ID:-1307622842048839731}
+      ZAPRET_ENABLED: ${ZAPRET_ENABLED:-1}
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
     volumes:
       - ./data:/data
+      - ./zapret/discord-hosts.txt:/etc/zapret/discord-hosts.txt:ro
     restart: unless-stopped
 
   api:
@@ -25,8 +30,13 @@ services:
       COOKIE_DOMAIN: ${COOKIE_DOMAIN:-.tedeshi.ru}
       COOKIE_SECURE: ${COOKIE_SECURE:-1}
       DISCORD_INVITE: ${DISCORD_INVITE:-https://discord.gg/fleer}
+      ZAPRET_ENABLED: ${ZAPRET_ENABLED:-1}
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
     volumes:
       - ./data:/data
+      - ./zapret/discord-hosts.txt:/etc/zapret/discord-hosts.txt:ro
     expose:
       - "8000"
     restart: unless-stopped

@@ -1,0 +1,64 @@
+services:
+  bot:
+    build:
+      context: .
+      dockerfile: Dockerfile.bot
+    container_name: shelter-bot
+    env_file: .env
+    environment:
+      DATABASE_URL: sqlite:////data/shelter_bot.db
+      GUILD_ID: ${GUILD_ID:-1307622842048839731}
+      ZAPRET_ENABLED: ${ZAPRET_ENABLED:-1}
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - ./data:/data
+      - ./zapret/discord-hosts.txt:/etc/zapret/discord-hosts.txt:ro
+    networks:
+      - web
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    container_name: shelter-api
+    depends_on:
+      - bot
+    env_file: .env
+    environment:
+      DATABASE_URL: sqlite:////data/shelter_bot.db
+      GUILD_ID: ${GUILD_ID:-1307622842048839731}
+      DISCORD_REDIRECT_URI: ${DISCORD_REDIRECT_URI:-https://shelter.tedeshi.ru/api/auth/callback}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-https://shelter.tedeshi.ru}
+      ADMIN_ORIGIN: ${ADMIN_ORIGIN:-https://a.shelter.tedeshi.ru}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-.tedeshi.ru}
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
+      DISCORD_INVITE: ${DISCORD_INVITE:-https://discord.gg/fleer}
+      ZAPRET_ENABLED: ${ZAPRET_ENABLED:-1}
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    volumes:
+      - ./data:/data
+      - ./zapret/discord-hosts.txt:/etc/zapret/discord-hosts.txt:ro
+    expose:
+      - "8000"
+    networks:
+      - web
+    restart: unless-stopped
+
+  frontend:
+    image: nginx:alpine
+    container_name: shelter-web
+    restart: unless-stopped
+    volumes:
+      - ./frontend:/srv/frontend:ro
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      - web
+
+networks:
+  web:
+    external: true
