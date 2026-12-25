@@ -3,6 +3,7 @@
 set -euo pipefail
 
 APP_DIR="${VPS_PATH:-/opt/shelter-bot}"
+COMPOSE_FILE="${COMPOSE_FILE:-compose.yaml}"
 cd "${APP_DIR}"
 
 # Never let local edits block the deploy.
@@ -25,6 +26,6 @@ if systemctl list-unit-files shelter-bot.service >/dev/null 2>&1; then
   systemctl disable shelter-bot || true
 fi
 
-docker compose build --pull bot api
-docker compose up -d --remove-orphans
-docker compose ps
+docker compose -f "${COMPOSE_FILE}" build --pull bot api
+docker compose -f "${COMPOSE_FILE}" up -d --remove-orphans
+docker compose -f "${COMPOSE_FILE}" ps
